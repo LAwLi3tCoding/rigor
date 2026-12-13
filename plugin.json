@@ -1,0 +1,18 @@
+{
+  "name": "rigor",
+  "displayName": "Rigor",
+  "version": "0.1.0",
+  "description": "Model-agnostic two-gate engineering workflow (/rigor) and standalone strongest-model independent audit (/audit) for Antigravity.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "LAwLi3tCoding",
+    "url": "https://github.com/LAwLi3tCoding"
+  },
+  "homepage": "https://github.com/LAwLi3tCoding/rigor",
+  "repository": "https://github.com/LAwLi3tCoding/rigor",
+  "suggestedPrompts": [
+    "/rigor Refactor this module with pre-implementation plan audit and final diff audit",
+    "/audit plan Check the current architecture plan for blind spots and impact gaps",
+    "/audit diff Run an independent strongest-model audit on my current changes"
+  ]
+}
