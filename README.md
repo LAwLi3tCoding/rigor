@@ -1,47 +1,117 @@
-# Rigor
+<p align="center">
+  <img src="./assets/logo.svg" width="76" height="76" alt="Rigor Logo" />
+</p>
 
-A model-agnostic Antigravity plugin for **two-gate engineering delivery** (`/rigor`) and **standalone strongest-model independent audits** (`/audit`).
+<h1 align="center">Rigor</h1>
 
-Keep your active session on a fast, balanced coding model for day-to-day flow, while delegating critical pre-implementation plan checks and post-implementation diff audits to a **cold-start, read-only swarm worker running on the strongest deep-reasoning model and highest effort tier currently available in your environment**.
+<p align="center">
+  <strong>Model-agnostic two-gate engineering delivery (<code>/rigor</code>) and standalone strongest-model audits (<code>/audit</code>) for Antigravity.</strong>
+</p>
 
-## Why Rigor?
+<p align="center">
+  <a href="https://github.com/LAwLi3tCoding/rigor/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" /></a>
+  <img src="https://img.shields.io/badge/platform-Antigravity-0EA5E9.svg" alt="Antigravity Plugin" />
+  <img src="https://img.shields.io/badge/version-0.1.1-06B6D4.svg" alt="Version 0.1.1" />
+  <img src="https://img.shields.io/badge/model%20lock--in-none-22C55E.svg" alt="Zero Model Lock-in" />
+</p>
 
-- **Model-agnostic & future-proof**: No hardcoded model versions or codenames. Before every audit, Rigor queries Antigravity's live `swarm` model catalog, filters out nested orchestrator wrappers, ranks by flagship capability tier before effort label, prefers the strongest available Gemini-family flagship when top tiers tie (falling back to the strongest available flagship from another family if unavailable), and selects its highest available effort tier.
-- **Zero idle overhead**: Ships only progressive-disclosure skills (no always-on rules). When you don't invoke `/rigor` or `/audit`, your main session runs completely unchanged.
-- **Cold-start independence**: Every auditor starts fresh (never forked from coordinator reasoning history) in read-only mode (`workspace: "inherit"`), avoiding confirmation bias and clone/merge overhead.
-- **Swarm-native**: Works seamlessly both in fresh chats and inside an existing `/swarm` session without creating conflicting swarms.
-- **High-signal findings bar**: Focuses on reachable defects, horizontal impact, contract integrity, and architecture cleanliness—explicitly filtering out synthetic unreachable edge cases and defensive band-aid clutter.
+<p align="center">
+  <a href="#why-rigor">Why Rigor</a> ·
+  <a href="#how-it-works">How It Works</a> ·
+  <a href="#model-strategy--tie-breaker-logic">Model Strategy</a> ·
+  <a href="#installation">Installation</a> ·
+  <a href="#commands--usage">Commands</a> ·
+  <a href="#audit-quality-bar">Audit Bar</a>
+</p>
 
-## Workflow Overview
+---
+
+**Rigor** is a lightweight, universal Antigravity plugin that separates **fast day-to-day execution** from **independent, cold-start deep-reasoning audits**.
+
+Your main session stays on a fast, balanced frontier coding model for interactive planning, multi-turn clarification, and parallel implementation. At the two highest-leverage checkpoints—**before writing code** (Gate 1: Plan Audit) and **before shipping changes** (Gate 2: Diff Audit)—Rigor dynamically discovers the strongest deep-reasoning flagship model available in your Antigravity account and spawns a fresh, read-only `swarm` auditor with zero history bias.
+
+---
+
+## Why Rigor
+
+Most engineering sessions fall into one of two extremes: running a single fast model all the way through, or locking the entire session into a heavy multi-model Orchestrator loop. Rigor occupies the practical sweet spot in between.
+
+| Dimension | Single Balanced Model (e.g., Neon High alone) | Orchestrator Mode (Heavy Planner + Executor) | **Rigor (`/rigor` & `/audit`)** |
+|---|---|---|---|
+| **Everyday latency** | Fast | Slow (every plan/replan/handoff waits on heavy planner) | **Fast** (heavy model only runs at explicit gates) |
+| **Quota / token efficiency** | Best | Heavy drain in long multi-turn sessions | **Balanced** (flagship quota spent strictly on high-leverage reviews) |
+| **Independence & bias control** | Weak (self-review inherits coordinator assumptions) | Moderate (shared continuous orchestrator context) | **Strong** (cold-start read-only auditor, never forked from coordinator history) |
+| **Pre-code design protection** | Depends on coordinator | Strong | **Strong** (Gate 1 blocks flawed abstractions before edits spread) |
+| **Swarm compatibility** | Native | Overlaps with manual `/swarm` coordination | **Native** (reuses active `/swarm` board without nested orchestration) |
+| **Idle overhead** | None | Always active while selected | **Zero** (progressive-disclosure skills only; no always-on rules) |
+
+### Rigor vs. Orchestrator Mode
+
+Orchestrator mode pairs a heavy planner with a lighter executor on every loop. That works well for unattended, single-shot planning runs, but creates real friction in interactive, multi-hour engineering work:
+
+1. **Avoids paying heavy-model latency on routine turns**: Long engineering threads are full of naming confirmations, targeted file lookups, git operations, and test runs. Keeping a heavyweight planner in the critical path of every turn slows down iteration and burns rolling quota across huge growing contexts.
+2. **Avoids executor downgrade loops**: Stepping the executor down to a medium-effort model on tightly coupled cross-file refactors often introduces missed callers or partial patches, causing frequent bounce-backs to the planner.
+3. **No orchestration-on-orchestration**: When you already coordinate parallel workers via `/swarm`, Rigor integrates directly into the same swarm board instead of wrapping an extra orchestrator layer on top.
+
+### Rigor vs. Running a Single Balanced Model (e.g., Neon High alone)
+
+A fast frontier coding model (such as *Gemini 4 Neon (High)*) handles 90% of day-to-day implementation smoothly, yet hits predictable failure modes on large refactors, architecture merges, and strict contract changes:
+
+1. **Eliminates confirmation bias**: Asking the same session that just wrote the plan or code to "review its own work" inherits the exact assumptions and shortcuts that caused the blind spot. Rigor spawns a **cold-start** auditor that reads only the requirements, plan, or real `git diff`.
+2. **Catches top-level design mistakes before code spreads**: Gate 1 puts flagship reasoning *in front* of implementation—stopping broken abstractions, missing horizontal callers, or parallel duplicate state before 20+ files are edited.
+3. **Keeps the main context clean**: Deep file inspection and multi-hypothesis reasoning happen inside the temporary auditor's own context window; only the distilled findings return to your coordinator thread.
+
+---
+
+## How It Works
 
 ```mermaid
 flowchart LR
-    A["Coordinator<br/>(Active Session Model)<br/>Scope & Plan"] --> B["Gate 1: Plan Audit<br/>(Cold-Start Read-Only<br/>Strongest Model)"]
-    B -->|P0/P1 findings| A
-    B -->|PASS| C["Implementation & Verification<br/>(Coordinator or Parallel<br/>Swarm Workers)"]
-    C --> D["Gate 2: Diff Audit<br/>(Fresh Cold-Start Read-Only<br/>Strongest Model)"]
-    D -->|P0/P1 findings| C
-    D -->|PASS| E["Cleanup Workers & Report"]
+    A["Phase 1: Coordinator<br/>(Active Session Model)<br/>Scope, Impact & Plan"] --> B["Phase 2: Gate 1<br/>Plan Audit<br/>(Cold-Start Read-Only Flagship)"]
+    B -->|P0 / P1 findings| A
+    B -->|PASS| C["Phase 3: Implementation<br/>(Coordinator or Parallel<br/>Swarm Workers)"]
+    C --> D["Phase 4: Gate 2<br/>Diff Audit<br/>(Fresh Cold-Start Read-Only Flagship)"]
+    D -->|P0 / P1 findings| C
+    D -->|PASS| E["Phase 5: Teardown<br/>Kill Auditors & Report"]
 ```
 
-## Commands
+### Swarm Coexistence
 
-| Command | Purpose |
-|---|---|
-| `/rigor <task>` | Run the full 5-phase two-gate workflow: plan -> independent plan audit -> implement & verify -> independent diff audit -> cleanup & report. |
-| `/rigor plan [target]` | Run only Gate 1 (independent plan audit). |
-| `/rigor diff [range]` | Run only Gate 2 (independent diff audit). |
-| `/audit [target]` | Run a standalone read-only independent audit; automatically infers plan vs. diff from workspace context. |
-| `/audit plan [target]` | Run a standalone read-only plan/architecture audit. |
-| `/audit diff [range]` | Run a standalone read-only code/diff/branch audit (append `and fix` to trigger a bounded fix + re-audit cycle). |
+Rigor is built directly on Antigravity's native `swarm` coordination model:
 
-You can override the dynamically chosen auditor model on any invocation by passing `model=<model-id>` in your prompt.
+- **In a fresh conversation**: `/rigor` or `/audit` initializes a swarm automatically, runs the cold-start read-only auditor with `workspace: "inherit"` (zero clone/merge cost), and tears down finished temporary auditors when done.
+- **In an active `/swarm` session**: Rigor detects and reuses the existing swarm board without disturbing active workers. During `/rigor`, large separable edits can fan out to parallel execution workers (inheriting the coordinator's active model with `workspace: "share"` for safe concurrent edits), land back into the main working copy, and then pass through Gate 2.
+
+---
+
+## Model Strategy & Tie-Breaker Logic
+
+Rigor contains **zero hardcoded model versions or codenames** in its skills. It separates the coordinator role from the auditor role so your workflow automatically improves as new models launch.
+
+### Recommended Coordinator Model (Active Session)
+
+Keep your active Antigravity session on a **fast, balanced frontier coding model**—for example, **Gemini 4 Neon (High)** or an equivalent high-speed coding model available in your account.
+
+- Fast enough for high-frequency back-and-forth clarification, repository exploration, and parallel worker coordination.
+- Strong enough to execute multi-file changes cleanly without triggering constant rework.
+- Rigor never mutates or overrides your active session model setting.
+
+### Automatic Auditor Selection & Tie-Breaker Rules
+
+Before launching any auditor worker (unless you explicitly pass `model=<model-id>`), Rigor calls `swarm` (`action: "models", all: true`) to inspect your live model catalog and remaining quotas, then picks the auditor in this exact deterministic order:
+
+1. **Exclude composite orchestrators**: Filter out wrapper presets (such as `*orchestrator*`). An auditor must be a single direct reasoning model.
+2. **Rank by flagship capability tier before effort label**: Always select the **heaviest, highest-capability deep-reasoning flagship tier** over balanced, fast, lightweight, mini, or flash tiers—even if a lighter model exposes a higher effort label (e.g., a lighter tier with `xhigh` never outranks a heavier flagship whose top tier is `high`).
+3. **Tie-breaker across top-tier flagship families**: When multiple top-tier flagship deep-reasoning models are available with remaining quota, **prefer the Gemini-family flagship first**; if no Gemini flagship is available or it hits quota/capacity, automatically fall back to the strongest available flagship deep-reasoning model from another provider.
+4. **Pick the highest available effort tier**: On the chosen flagship model, select its maximum available reasoning effort tier (`xhigh` > `high` > `medium` > `low`).
+
+> **Example in a typical Antigravity environment:** With *Gemini 4 Neon (High)* as your active coordinator, Rigor's dynamic selection resolves to *Gemini 4 Carbon (High)* for Gate 1 and Gate 2 audits (skipping composite orchestrators and lighter `xhigh` tiers), and transparently steps down to the next strongest flagship if quota runs out mid-audit.
+
+---
 
 ## Installation
 
-### Option 1: Install via Antigravity CLI
-
-Clone this repository and install it directly:
+### Option 1: Antigravity CLI (Recommended)
 
 ```bash
 git clone https://github.com/LAwLi3tCoding/rigor.git
@@ -50,21 +120,89 @@ agy plugin install ./rigor
 
 ### Option 2: Manual Global Install
 
-Copy the plugin directory into your global Antigravity plugins folder:
-
 ```bash
 git clone https://github.com/LAwLi3tCoding/rigor.git ~/.gemini/config/plugins/rigor
 ```
 
-The plugin loads automatically and exposes `/rigor` and `/audit` on the next turn. You can toggle it on or off anytime from Antigravity's Customizations UI or via `agy plugin enable rigor` / `agy plugin disable rigor`.
+The plugin activates automatically on your next turn and exposes `/rigor` and `/audit`. Manage it anytime from Antigravity's **Customizations** panel or via CLI:
 
-## Validation
+```bash
+agy plugin enable rigor
+agy plugin disable rigor
+```
 
-You can verify the plugin structure against Antigravity's official loader checks:
+### Updating
+
+```bash
+cd rigor && git pull && agy plugin install .
+```
+
+---
+
+## Commands & Usage
+
+| Command | Mode | Description |
+|---|---|---|
+| `/rigor <task>` | Full 5-phase loop | Scope & plan -> Gate 1 plan audit -> implement & verify -> Gate 2 diff audit -> cleanup & report. |
+| `/rigor plan [target]` | Gate 1 only | Run only the independent pre-implementation plan audit. |
+| `/rigor diff [range]` | Gate 2 only | Run only the independent post-implementation diff audit. |
+| `/audit [target]` | Standalone (auto) | Auto-detects plan vs. diff from workspace state and runs a single cold-start read-only audit. |
+| `/audit plan [target]` | Standalone plan | Independent read-only audit of a plan, RFC, or architecture design. |
+| `/audit diff [range]` | Standalone diff | Independent read-only audit of uncommitted changes or a git range (`merge-base..HEAD`). |
+
+### Examples
+
+```text
+/rigor Refactor the auth token refresh pipeline to support concurrent callers
+/rigor plan Evaluate the proposed database migration before touching code
+/audit diff
+/audit diff origin/main..HEAD and fix
+/audit plan model=<explicit-model-id>
+```
+
+---
+
+## Audit Quality Bar
+
+Both `/rigor` and `/audit` embed a strict **Findings-First Audit Bar** into every auditor brief to keep signal high and noise low:
+
+- **Evidence required**: Every finding must cite Severity (`P0` blocking / `P1` high / `P2` note), exact Location, Reachable Trigger, Consequence / Violated Contract, and Smallest Clean Fix.
+- **Horizontal impact**: Checks missed callers, sibling entrypoints, schema/config drift, and contract mismatches across the repository.
+- **Real flows only**: Explicitly rejects synthetic edge cases that cannot occur through real callers or reachable runtime paths.
+- **Anti-bloat filter**: Flags speculative defensive coding, band-aid string/keyword hacks, silent error swallowing, dead code, and redundant parallel state.
+- **Clear verdict**: Every audit concludes with `PASS`, `PASS_WITH_NOTES`, or `BLOCK`.
+
+---
+
+## Boundaries & Guardrails
+
+- **No silent model switching**: Rigor never changes your active session model and never silently downgrades an unavailable auditor to coordinator self-review.
+- **Bounded iteration**: Automated fix-and-reaudit loops are capped at **2 rounds** (3 max for minor verification residuals) to prevent runaway quota burn; unresolved trade-offs escalate back to you.
+- **Read-only by default on `/audit`**: `/audit` reports triaged findings without modifying files unless you explicitly ask to fix them (e.g., `/audit diff and fix`).
+- **Clean worker lifecycle**: Temporary read-only auditors are terminated once their gate closes; execution workers are only terminated after their edits are safely merged into the working copy.
+
+---
+
+## Repository Structure & Validation
+
+```text
+rigor/
+├── plugin.json               # Antigravity plugin manifest
+├── assets/logo.svg           # Plugin icon (128x128 transparent SVG)
+├── skills/
+│   ├── rigor/SKILL.md        # /rigor two-gate delivery workflow
+│   └── audit/SKILL.md        # /audit standalone strongest-model audit
+├── README.md
+└── LICENSE
+```
+
+Verify the plugin strictly against Antigravity's loader before publishing changes:
 
 ```bash
 agy plugin validate --strict .
 ```
+
+---
 
 ## License
 
