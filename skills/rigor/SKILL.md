@@ -30,14 +30,16 @@ Otherwise always resolve the auditor model dynamically via the **Strongest-Model
 
 ## Strongest-Model Selection (Model-Agnostic)
 
-Never hardcode or guess a model identifier. Before spawning any auditor worker:
-1. Call `swarm` with `action: "models", all: true` to inspect the live models available to this account.
-2. Select the **highest-capability frontier deep-reasoning model at its highest available reasoning/thinking effort tier**:
-   - Prefer top-tier deep-reasoning / flagship models over fast, lightweight, mini, or flash tiers.
-   - Within the strongest model family available, pick the highest reasoning effort tier (e.g., `xhigh` > `high` > `medium` > `low`).
-   - Use the exact model name returned by `swarm` `models`.
+Never hardcode or guess a specific model version or codename. Before spawning any auditor worker:
+1. Call `swarm` with `action: "models", all: true` to inspect the live models and remaining quotas available to this account.
+2. Select the auditor model in this exact priority order:
+   - **Exclude composite orchestrators**: ignore wrapper/orchestrator presets (e.g., `*orchestrator*`); the auditor must be a single direct model.
+   - **Capability tier before effort label**: pick the **heaviest, highest-capability deep-reasoning flagship tier** over balanced, fast, lightweight, mini, or flash tiers—even if a lighter tier offers a higher effort label.
+   - **Tie-breaker across flagship families**: when top-tier flagship deep-reasoning models from multiple families are available with remaining quota, prefer the **Gemini family** flagship first; otherwise fall back to the strongest available flagship deep-reasoning model from another family.
+   - **Highest effort on the chosen flagship**: within that chosen flagship model, select its highest available reasoning/thinking effort tier (e.g., `xhigh` > `high` > `medium` > `low`).
+   - Always pass the exact model name returned by `swarm` `models`.
 3. State the exact selected auditor model to the user when launching the audit.
-4. If the selected model hits quota or capacity mid-run, use `swarm` `action: "model"` to switch that worker to the next strongest available model and inform the user. Never silently fall back to coordinator self-review.
+4. If the selected model hits quota or capacity mid-run, use `swarm` `action: "model"` to switch that worker to the next strongest available flagship model and inform the user. Never silently fall back to coordinator self-review.
 
 ## Swarm Coexistence Rules
 

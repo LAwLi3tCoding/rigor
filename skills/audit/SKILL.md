@@ -33,15 +33,17 @@ files if the user explicitly asks to fix findings (e.g., `/audit diff and fix`).
 
 ## Strongest-Model Selection (Model-Agnostic)
 
-Never hardcode or guess a model identifier:
+Never hardcode or guess a specific model version or codename:
 1. If the user explicitly passed a model override (e.g., `model=<id>`), use it.
-2. Otherwise call `swarm` with `action: "models", all: true` to inspect the live available models.
-3. Pick the **highest-capability frontier deep-reasoning model at its highest available reasoning/thinking effort tier**:
-   - Prefer top-tier deep-reasoning / flagship models over fast, lightweight, mini, or flash tiers.
-   - Within that model family, prefer the highest effort tier (e.g., `xhigh` > `high` > `medium` > `low`).
-   - Use the exact model name returned by `swarm` `models`.
+2. Otherwise call `swarm` with `action: "models", all: true` to inspect the live available models and remaining quotas.
+3. Select the auditor model in this exact priority order:
+   - **Exclude composite orchestrators**: ignore wrapper/orchestrator presets (e.g., `*orchestrator*`); the auditor must be a single direct model.
+   - **Capability tier before effort label**: pick the **heaviest, highest-capability deep-reasoning flagship tier** over balanced, fast, lightweight, mini, or flash tiers—even if a lighter tier offers a higher effort label.
+   - **Tie-breaker across flagship families**: when top-tier flagship deep-reasoning models from multiple families are available with remaining quota, prefer the **Gemini family** flagship first; otherwise fall back to the strongest available flagship deep-reasoning model from another family.
+   - **Highest effort on the chosen flagship**: within that chosen flagship model, select its highest available reasoning/thinking effort tier (e.g., `xhigh` > `high` > `medium` > `low`).
+   - Always pass the exact model name returned by `swarm` `models`.
 4. Tell the user the exact selected auditor model when starting the audit.
-5. If quota or capacity interrupts the chosen model, call `swarm` `action: "model"` to step down to the next strongest available model and note the switch clearly. Never silently replace the audit with coordinator self-review.
+5. If quota or capacity interrupts the chosen model, call `swarm` `action: "model"` to step down to the next strongest available flagship model and note the switch clearly. Never silently replace the audit with coordinator self-review.
 
 ## Execution Steps
 

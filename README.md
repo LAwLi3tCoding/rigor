@@ -6,7 +6,7 @@ Keep your active session on a fast, balanced coding model for day-to-day flow, w
 
 ## Why Rigor?
 
-- **Model-agnostic & future-proof**: No hardcoded model names or effort strings. Before every audit, Rigor queries Antigravity's live `swarm` model catalog and selects the highest-capability deep-reasoning model at its highest available effort tier.
+- **Model-agnostic & future-proof**: No hardcoded model versions or codenames. Before every audit, Rigor queries Antigravity's live `swarm` model catalog, filters out nested orchestrator wrappers, ranks by flagship capability tier before effort label, prefers the strongest available Gemini-family flagship when top tiers tie (falling back to the strongest available flagship from another family if unavailable), and selects its highest available effort tier.
 - **Zero idle overhead**: Ships only progressive-disclosure skills (no always-on rules). When you don't invoke `/rigor` or `/audit`, your main session runs completely unchanged.
 - **Cold-start independence**: Every auditor starts fresh (never forked from coordinator reasoning history) in read-only mode (`workspace: "inherit"`), avoiding confirmation bias and clone/merge overhead.
 - **Swarm-native**: Works seamlessly both in fresh chats and inside an existing `/swarm` session without creating conflicting swarms.
