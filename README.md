@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/LAwLi3tCoding/rigor/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/platform-Antigravity-0EA5E9.svg" alt="Antigravity Plugin" />
-  <img src="https://img.shields.io/badge/version-0.1.1-06B6D4.svg" alt="Version 0.1.1" />
+  <img src="https://img.shields.io/badge/version-0.2.0-06B6D4.svg" alt="Version 0.2.0" />
   <img src="https://img.shields.io/badge/model%20lock--in-none-22C55E.svg" alt="Zero Model Lock-in" />
 </p>
 
@@ -67,10 +67,10 @@ A fast frontier coding model (such as *Gemini 4 Neon (High)*) handles 90% of day
 
 ```mermaid
 flowchart LR
-    A["Phase 1: Coordinator<br/>(Active Session Model)<br/>Scope, Impact & Plan"] --> B["Phase 2: Gate 1<br/>Plan Audit<br/>(Cold-Start Read-Only Flagship)"]
+    A["Phase 1: Coordinator<br/>(Active Session Model)<br/>Scope, Checklist & Plan"] --> B["Phase 2: Gate 1<br/>Plan Audit<br/>(Cold-Start Read-Only Flagship)"]
     B -->|P0 / P1 findings| A
-    B -->|PASS| C["Phase 3: Implementation<br/>(Coordinator or Parallel<br/>Swarm Workers)"]
-    C --> D["Phase 4: Gate 2<br/>Diff Audit<br/>(Fresh Cold-Start Read-Only Flagship)"]
+    B -->|PASS| C["Phase 3: Implementation<br/>(Coordinator or Parallel Workers)<br/>Post-Merge Serial Verify & Pre-Flight"]
+    C --> D["Phase 4: Gate 2<br/>Diff & Completeness Audit<br/>(Fresh Cold-Start Flagship / Sharded)"]
     D -->|P0 / P1 findings| C
     D -->|PASS| E["Phase 5: Teardown<br/>Kill Auditors & Report"]
 ```
@@ -80,7 +80,7 @@ flowchart LR
 Rigor is built directly on Antigravity's native `swarm` coordination model:
 
 - **In a fresh conversation**: `/rigor` or `/audit` initializes a swarm automatically, runs the cold-start read-only auditor with `workspace: "inherit"` (zero clone/merge cost), and tears down finished temporary auditors when done.
-- **In an active `/swarm` session**: Rigor detects and reuses the existing swarm board without disturbing active workers. During `/rigor`, large separable edits can fan out to parallel execution workers (inheriting the coordinator's active model with `workspace: "share"` for safe concurrent edits), land back into the main working copy, and then pass through Gate 2.
+- **In an active `/swarm` session**: Rigor detects and reuses the existing swarm board without disturbing active workers. During `/rigor`, large separable edits can fan out to parallel execution workers (inheriting the coordinator's active model with `workspace: "share"` for safe concurrent edits); all worker edits are landed into the unified working copy and verified **sequentially** before Gate 2 audits the unified diff.
 
 ---
 
@@ -164,19 +164,34 @@ cd rigor && git pull && agy plugin install .
 
 ## Audit Quality Bar
 
-Both `/rigor` and `/audit` embed a strict **Findings-First Audit Bar** into every auditor brief to keep signal high and noise low:
+Both `/rigor` and `/audit` embed a strict **Findings-First Audit Bar** into every auditor brief to keep signal high, prevent silent shortcuts, and avoid noise:
 
-- **Evidence required**: Every finding must cite Severity (`P0` blocking / `P1` high / `P2` note), exact Location, Reachable Trigger, Consequence / Violated Contract, and Smallest Clean Fix.
-- **Horizontal impact**: Checks missed callers, sibling entrypoints, schema/config drift, and contract mismatches across the repository.
-- **Real flows only**: Explicitly rejects synthetic edge cases that cannot occur through real callers or reachable runtime paths.
-- **Anti-bloat filter**: Flags speculative defensive coding, band-aid string/keyword hacks, silent error swallowing, dead code, and redundant parallel state.
+- **Requirement completeness matrix**: Phase 1 locks a numbered Acceptance Checklist with concrete verifiable criteria; Gate 2 verifies every item on disk (`IMPLEMENTED` / `PARTIAL` / `MISSING` / `STUBBED`) with file/line citations. Missing, partial, stubbed, or silently downgraded core items are blocking `P0` defects.
+- **Anti-laziness, anti-hallucination & verification integrity**: Audits directly against files on disk, actual `git diff`, and raw command outputs—flagging new `TODO`/`FIXME`/stubs, hardcoded mock returns, happy-path-only patches, weakened/skipped assertions, mock-only tests bypassing real code paths, or unverified API/config/test claims.
+- **Evidence required**: Every finding must cite Severity (`P0` blocking / `P1` high / `P2` note), exact Location, Reachable Trigger, Consequence / Violated Contract, and Smallest Clean Fix—reporting all `P0`/`P1` issues in a single pass.
+- **Horizontal impact & real flows**: Checks missed callers, sibling entrypoints, schema/config drift, and contract mismatches while rejecting synthetic edge cases unreachable through real callers.
+- **Anti-bloat & concise output**: Flags speculative defensive coding, band-aid string/keyword hacks, silent error swallowing, dead code, and redundant parallel state; caps `P2` notes to 5 high-signal items and skips pure style nits.
 - **Clear verdict**: Every audit concludes with `PASS`, `PASS_WITH_NOTES`, or `BLOCK`.
+
+---
+
+## Performance & Token Efficiency
+
+Rigor keeps flagship latency and quota focused on genuine reasoning instead of redundant exploration or avoidable re-audits:
+
+- **Factual context index**: Coordinators pre-package a strictly neutral starting map (changed files, `git diff --stat`, key symbols/callers, raw verification output) with zero self-justifications—cutting cold-start flagship search turns while requiring disk-first verification.
+- **Fast pre-flight before Gate 2**: Coordinators run a quick deterministic check on the merged working copy (`git status --short`, Acceptance Checklist sanity check, leftover `TODO`/temp files, sequential verification pass) so cheap mistakes do not burn a flagship re-audit round.
+- **Delta-focused re-audits (`r2`)**: Follow-up re-audits target R1's `P0`/`P1` closure, incremental fix diff, regression blast radius, and Acceptance Checklist integrity without re-exploring untouched files from scratch.
+- **Optional sharded diff audits**: For very large multi-domain diffs (e.g., 15+ files across cleanly separable subsystems), Gate 2 can fan out to 2–3 parallel cold-start read-only auditors by domain slice to cut wall-clock wait time and prevent long-context attention decay.
+- **Run-scoped model reuse & call batching**: Resolves the strongest auditor model once per `/rigor` run (reused across Gate 1, Gate 2, and re-audits unless quota switches) and batches independent `swarm`/git checks.
 
 ---
 
 ## Boundaries & Guardrails
 
 - **No silent model switching**: Rigor never changes your active session model and never silently downgrades an unavailable auditor to coordinator self-review.
+- **No silent `P0`/`P1` dismissal**: Coordinators cannot quietly override a flagship auditor's `P0`/`P1` finding. Any disputed item must be backed by hard repository/runtime evidence and disclosed verbatim in the final report (or escalated to the user when a real trade-off exists).
+- **Serialized post-merge verification**: Parallel execution workers never self-certify final readiness; all edits merge into the unified working copy and pass sequential verification before Gate 2.
 - **Bounded iteration**: Automated fix-and-reaudit loops are capped at **2 rounds** (3 max for minor verification residuals) to prevent runaway quota burn; unresolved trade-offs escalate back to you.
 - **Read-only by default on `/audit`**: `/audit` reports triaged findings without modifying files unless you explicitly ask to fix them (e.g., `/audit diff and fix`).
 - **Clean worker lifecycle**: Temporary read-only auditors are terminated once their gate closes; execution workers are only terminated after their edits are safely merged into the working copy.

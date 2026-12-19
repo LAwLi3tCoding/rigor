@@ -1,7 +1,7 @@
 {
   "name": "rigor",
   "displayName": "Rigor",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Model-agnostic two-gate engineering workflow (/rigor) and standalone strongest-model independent audit (/audit) for Antigravity.",
   "logo": "assets/logo.svg",
   "author": {

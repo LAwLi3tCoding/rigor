@@ -2,9 +2,10 @@
 name: audit
 description: >-
   Run a standalone cold-start, read-only independent audit of a plan, architecture, code diff, or
-  branch using the strongest available deep-reasoning model at its highest effort tier. Use when
-  the user invokes /audit or asks for an independent strongest-model second opinion without running
-  a full implementation workflow.
+  branch using the strongest available deep-reasoning model at its highest effort tier—verifying
+  requirement completeness, anti-laziness/anti-hallucination, verification integrity, and defect
+  risk. Use when the user invokes /audit or asks for an independent strongest-model second opinion
+  without running a full implementation workflow.
 ---
 
 # Audit: Standalone Strongest-Model Independent Review
@@ -35,45 +36,55 @@ files if the user explicitly asks to fix findings (e.g., `/audit diff and fix`).
 
 Never hardcode or guess a specific model version or codename:
 1. If the user explicitly passed a model override (e.g., `model=<id>`), use it.
-2. Otherwise call `swarm` with `action: "models", all: true` to inspect the live available models and remaining quotas.
+2. Otherwise call `swarm` `action: "models", all: true` (in parallel with `swarm` `action: "status"` to save a turn) to inspect live available models and remaining quotas.
 3. Select the auditor model in this exact priority order:
    - **Exclude composite orchestrators**: ignore wrapper/orchestrator presets (e.g., `*orchestrator*`); the auditor must be a single direct model.
    - **Capability tier before effort label**: pick the **heaviest, highest-capability deep-reasoning flagship tier** over balanced, fast, lightweight, mini, or flash tiers—even if a lighter tier offers a higher effort label.
-   - **Tie-breaker across flagship families**: when top-tier flagship deep-reasoning models from multiple families are available with remaining quota, prefer the **Gemini family** flagship first; otherwise fall back to the strongest available flagship deep-reasoning model from another family.
+   - **Tie-breaker across and within flagship families**: when top-tier flagship deep-reasoning models from multiple families are available with remaining quota, prefer the **Gemini family** flagship first; otherwise fall back to the strongest available flagship deep-reasoning model from another family. If the chosen family offers multiple top-tier deep-reasoning flagships with remaining quota, pick the primary flagship listed first by `swarm` `models` (and among co-equal top-tier flagships, prefer the one offering a higher maximum reasoning effort tier such as `xhigh` over `high`).
    - **Highest effort on the chosen flagship**: within that chosen flagship model, select its highest available reasoning/thinking effort tier (e.g., `xhigh` > `high` > `medium` > `low`).
    - Always pass the exact model name returned by `swarm` `models`.
 4. Tell the user the exact selected auditor model when starting the audit.
-5. If quota or capacity interrupts the chosen model, call `swarm` `action: "model"` to step down to the next strongest available flagship model and note the switch clearly. Never silently replace the audit with coordinator self-review.
+5. **Reuse within the same run**: if a follow-up re-audit (`-r2`) runs in the same invocation, reuse the resolved model without redundant `swarm` `models` calls unless quota or capacity interrupts it.
+6. If quota or capacity interrupts the chosen model, call `swarm` `action: "model"` to step down to the next strongest available flagship model and note the switch clearly. Never silently replace the audit with coordinator self-review.
 
 ## Execution Steps
 
-1. **Check swarm state**: call `swarm` `action: "status"`.
-   - If an active swarm already exists, reuse it without disrupting existing workers. Before a Diff Audit, confirm whether implementation workers have landed their changes into the working copy (or pass the exact branch/commit range to audit).
+1. **Check swarm state**: call `swarm` `action: "status"` (batched with `models` when resolving dynamically).
+   - If an active swarm already exists, reuse it without disrupting existing workers. Before a Diff Audit, confirm whether implementation workers have landed their changes into the unified working copy (or pass the exact branch/commit range to audit).
    - If no active swarm exists, optionally set a short title (`action: "title"`).
-2. **Prepare an unbiased brief**: gather exact requirements, target file paths, plan text, or git range/verification results. Do **not** include coordinator self-justifications or leading conclusions.
+2. **Prepare an unbiased, factual brief**:
+   - Include verbatim user requirements / acceptance criteria (when present), exact plan text or git diff range, and a compact **Factual Context Index** (changed/target file paths, `git diff --stat`, key symbols/callers already known) to cut flagship search turns.
+   - Include **raw verification evidence** (exact commands, exit codes, and key raw output—never paraphrased summaries).
+   - Do **not** include coordinator self-justifications, persuasion, or leading conclusions. Explicitly instruct the auditor to treat the index only as a starting map, verify directly against files on disk, and inspect beyond it for missed callers.
 3. **Spawn cold-start read-only auditor**: call `swarm` `add` with:
    - `name`: e.g., `plan-auditor` or `diff-auditor` (append `-r2` if re-auditing)
    - `model`: resolved strongest model + highest effort
    - `workspace`: `"inherit"` (read-only access to the live workspace)
    - **Omit `fork`** so the auditor starts with a clean conversation free of confirmation bias
    - `brief`: target scope, read-only constraint (no edits, no commits, no state mutation), and the **Audit Bar** below
+   - **Large multi-domain diffs (optional sharding)**: for small/medium diffs use a single auditor to save quota. For very large diffs across cleanly separable domains (e.g., 15+ files across distinct subsystems), you may spawn 2–3 parallel cold-start read-only auditors by domain slice to reduce latency and long-context decay.
 4. **Triage and present results**:
    - Wait for the auditor's report on the board.
    - Verify each reported finding against actual code, callers, and requirements so false positives are separated cleanly from real defects.
+   - **No silent `P0`/`P1` dismissal**: never hide a disputed `P0`/`P1`; always present both the auditor's original finding and concrete rebuttal evidence when dismissing an item.
    - Present a concise findings-first summary to the user:
      - Exact auditor model used and audit scope
      - Overall verdict (`PASS`, `PASS_WITH_NOTES`, or `BLOCK`)
+     - Acceptance / Requirement Completeness summary (when requirements were audited)
      - Confirmed findings ordered by severity (`P0` -> `P1` -> `P2`)
-     - Any auditor items dismissed as false positives or out-of-scope (with brief evidence)
-5. **Cleanup**: `kill` the temporary read-only auditor worker once the report is delivered (or after the final re-audit if fixing was requested).
+     - Any auditor items dismissed as false positives or out-of-scope (original finding + brief hard evidence)
+5. **Cleanup**: `kill` the temporary read-only auditor worker(s) once the report is delivered (or after the final re-audit if fixing was requested).
 6. **Optional fix-and-reaudit loop** (only when user explicitly requested fixing):
-   - Fix confirmed `P0`/`P1` findings cleanly, re-run verification, and launch one fresh re-audit (`-r2`) to confirm closure.
+   - Fix confirmed `P0`/`P1` findings cleanly, re-run verification sequentially on the unified working copy, and launch a **delta-focused** fresh re-audit (`-r2`) carrying R1's `P0`/`P1` list, the incremental fix diff + raw re-verification output, and any original requirements/acceptance checklist to confirm closure and zero regressions.
    - Cap automated fix/re-audit loops at **2 rounds** (3 max for minor verification residuals); escalate unresolved trade-offs to the user.
 
 ## Audit Bar (Include in Auditor Brief)
 
-- **Findings-first structure**: for every finding, state Severity (`P0` / `P1` / `P2`), Location (file + symbol/line or plan section), Reachable Trigger (concrete real-world path), Consequence / Violated Contract, and Smallest Clean Fix.
-- **What to check in Plan Audits**: requirement alignment, canonical ownership and abstraction cleanliness, horizontal impact across callers/consumers/sibling entrypoints, data/state/security/compatibility boundaries, over-engineering or parallel duplicate mechanisms, and verification coverage.
+- **Disk-first truth (anti-hallucination)**: verify every claim directly against files on disk, actual `git diff`, and raw command output. Never take brief summaries at face value; flag unverified APIs, config keys, compatibility guarantees, or unsupported verification claims as `P0`/`P1`.
+- **Requirement completeness check (when requirements/checklist exist)**: output a compact Acceptance Matrix (`ID | Status | Evidence`, one line per item, no prose praise for passing items) marking each item `IMPLEMENTED`, `PARTIAL`, `MISSING`, or `STUBBED` with exact file/line citations. Any core requirement that is `MISSING`, `PARTIAL`, `STUBBED`, or silently downgraded without user approval is a blocking `P0`.
+- **Anti-laziness & verification integrity**: flag new `TODO`/`FIXME`/empty stubs, hardcoded mock/placeholder returns in production paths, happy-path-only patches that skip sibling branches/callers, weakened or deleted test assertions, newly skipped tests, mock-only tests bypassing the real modified path, or claims of full verification when only lint or a narrow subset ran.
+- **Findings-first structure**: for every finding, state Severity (`P0` / `P1` / `P2`), Location (file + symbol/line or plan section), Reachable Trigger (concrete real-world path), Consequence / Violated Contract, and Smallest Clean Fix. Report all `P0`/`P1` issues in a single pass rather than stopping at the first defect.
+- **What to check in Plan Audits**: requirement alignment, concrete verifiable acceptance criteria, canonical ownership and abstraction cleanliness, horizontal impact across callers/consumers/sibling entrypoints, data/state/security/compatibility boundaries, over-engineering or parallel duplicate mechanisms, and verification coverage.
 - **What to check in Diff Audits**: full candidate diff completeness, missed horizontal callers, contract/schema/config drift, regressions and untested paths, leftover temp/dead files, and band-aid or overly defensive code.
-- **Noise filter**: reject synthetic edge cases unreachable through real flows; do not suggest speculative try/catch wrappers, redundant fallbacks, or keyword/string-matching hacks.
+- **Noise filter & concise output**: reject synthetic edge cases unreachable through real flows; do not suggest speculative try/catch wrappers, redundant fallbacks, or keyword/string-matching hacks; cap `P2` notes to at most 5 high-signal items and skip pure style/formatting nits.
 - **Clear verdict**: end with `PASS`, `PASS_WITH_NOTES`, or `BLOCK`.
