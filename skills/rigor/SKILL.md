@@ -1,58 +1,71 @@
 ---
 name: rigor
 description: >-
-  Run a model-agnostic two-gate engineering delivery workflow: coordinator drafts the plan,
-  acceptance checklist, and horizontal impact, a cold-start read-only auditor on the strongest
-  available reasoning model audits the plan before edits, the coordinator (optionally with parallel
-  swarm workers) implements and runs serialized post-merge verification, and a fresh cold-start
-  strongest-model auditor verifies requirement completeness, anti-laziness/anti-hallucination, and
-  final diff quality. Use when the user invokes /rigor or requests a two-gate plan-and-diff audited
-  delivery loop.
+  Run a model-agnostic two-gate engineering delivery workflow with upfront three-tier model
+  selection (Current / Flagship / Lightweight) and native swarm parallel execution: coordinator
+  resolves and announces the model roster, drafts the plan, acceptance checklist, and parallel
+  routing table, a cold-start read-only Flagship auditor audits the plan before edits, the
+  coordinator executes (using native swarm parallel workers and Lightweight fast/flash high-effort
+  models for mechanical or detailed-spec slices) with serialized post-merge verification, and a
+  fresh cold-start Flagship auditor verifies requirement completeness, anti-laziness, and final
+  diff quality. Use when the user invokes /rigor or requests a two-gate audited delivery loop.
 ---
 
 # Rigor: Two-Gate Engineering Delivery Workflow
 
 This skill orchestrates a closed-loop engineering delivery workflow on Antigravity without binding
-to any specific model family or local environment. The active main session remains the coordinator;
-independent audits run as cold-start, read-only swarm workers on the strongest deep-reasoning model
-and highest effort tier currently available in the user's environment.
+to any specific model family or local environment. Before work begins, Rigor resolves and announces
+a three-tier model roster (**Current**, **Flagship**, and **Lightweight**): the active main session
+stays the coordinator, independent audits run as cold-start read-only swarm workers on the Flagship
+model, and multi-slice parallel execution leverages native `swarm` fan-out with Lightweight workers
+for mechanical or fully specified slices.
 
 This skill explicitly authorizes using the `swarm` tool to discover models, spawn read-only auditor
-workers (and optional parallel execution workers), coordinate fixes, and clean up completed workers.
+workers and parallel execution workers, switch models on quota/escalation, and clean up completed
+workers.
 
 ## Mode Routing
 
 Inspect the user's request right after `/rigor`:
-- **`/rigor plan ...`** or request is solely to audit a plan before coding -> run **Gate 1 (Plan Audit)** only, then return control to the coordinator.
-- **`/rigor diff ...`** or request is solely to audit existing changes -> run **Gate 2 (Diff Audit)** only, then return control to the coordinator.
-- **Otherwise** (default) -> run the full **5-phase workflow** below.
+- **`/rigor plan ...`** or request is solely to audit a plan before coding -> run **Phase 0** (mark Lightweight `N/A`) + **Gate 1 (Plan Audit)** only, then return control to the coordinator.
+- **`/rigor diff ...`** or request is solely to audit existing changes -> run **Phase 0** (mark Lightweight `N/A`) + **Gate 2 (Diff Audit)** only, then return control to the coordinator.
+- **Otherwise** (default) -> run the full **Phase 0 -> Phase 5 workflow** below.
 
-If the user passes an explicit model override (e.g., `model=<id>`), use that model for the auditor.
-Otherwise resolve the auditor model dynamically via the **Strongest-Model Selection** rules.
+Optional user overrides:
+- `model=<id>` or `auditor=<id>`: override the **Flagship** auditor model.
+- `light=<id>`: override the **Lightweight** execution model.
 
-## Strongest-Model Selection (Model-Agnostic)
+## Phase 0: Model Tier Resolution & Upfront Announcement (Model-Agnostic)
 
-Never hardcode or guess a specific model version or codename. Before spawning the first auditor in a run:
-1. Call `swarm` `action: "models", all: true` (in parallel with `swarm` `action: "status"` to save a turn) to inspect live models and remaining quotas.
-2. Select the auditor model in this exact priority order:
-   - **Exclude composite orchestrators**: ignore wrapper/orchestrator presets (e.g., `*orchestrator*`); the auditor must be a single direct model.
-   - **Capability tier before effort label**: pick the **heaviest, highest-capability deep-reasoning flagship tier** over balanced, fast, lightweight, mini, or flash tiers—even if a lighter tier offers a higher effort label.
-   - **Tie-breaker across and within flagship families**: when top-tier flagship deep-reasoning models from multiple families are available with remaining quota, prefer the **Gemini family** flagship first; otherwise fall back to the strongest available flagship deep-reasoning model from another family. If the chosen family offers multiple top-tier deep-reasoning flagships with remaining quota, pick the primary flagship listed first by `swarm` `models` (and among co-equal top-tier flagships, prefer the one offering a higher maximum reasoning effort tier such as `xhigh` over `high`).
-   - **Highest effort on the chosen flagship**: within that chosen flagship model, select its highest available reasoning/thinking effort tier (e.g., `xhigh` > `high` > `medium` > `low`).
-   - Always pass the exact model name returned by `swarm` `models`.
-3. State the exact selected auditor model to the user when launching the audit.
-4. **Reuse within the same run**: reuse the resolved auditor model across Gate 1, Gate 2, and re-audits in the same `/rigor` run without redundant `swarm` `models` lookups unless quota or capacity forces a switch.
-5. If the selected model hits quota or capacity mid-run, use `swarm` `action: "model"` to switch that worker to the next strongest available flagship model and inform the user. Never silently fall back to coordinator self-review.
+Never hardcode or guess a specific model version or codename. At the start of every `/rigor` run:
+1. Call `swarm` `action: "models", all: true` in parallel with `swarm` `action: "status"` to inspect live models, remaining quotas, and existing swarm state.
+2. Resolve the three model roles dynamically (always using exact model names returned by `swarm` `models`):
+   - **Current Model** (coordinator, planning, shared contracts, core/complex edits, and single-slice tasks): the active session's current model (never mutated; execution workers inherit it when `model` is omitted).
+   - **Flagship Model** (Gate 1 & Gate 2 cold-start read-only audits):
+     1. **Exclude composite orchestrators**: ignore wrapper/orchestrator presets (e.g., `*orchestrator*`); must be a single direct model.
+     2. **Capability tier before effort label**: pick the **heaviest, highest-capability deep-reasoning flagship tier** over balanced, fast, lightweight, mini, or flash tiers—even if a lighter tier offers a higher effort label.
+     3. **Tie-breaker across and within flagship families**: prefer the **Gemini family** flagship first when top-tier deep-reasoning flagships from multiple families have quota; otherwise fall back to the strongest available flagship from another family. Within the chosen family, pick the primary flagship listed first by `swarm` `models` (and among co-equal top-tier flagships, prefer higher maximum reasoning effort such as `xhigh` over `high`).
+     4. **Highest effort on the chosen flagship**: select its highest available reasoning effort tier (`xhigh` > `high` > `medium` > `low`).
+   - **Lightweight Model** (mechanical or detailed-spec slices during parallel Phase 3; mark `N/A (audit-only run)` for `/rigor plan` or `/rigor diff`):
+     1. **Exclude composite orchestrators and ultra-minimal text tiers**: ignore `*orchestrator*` as well as ultra-light/minimal tiers (`*lite*`, `*nano*`) that lack reliable multi-file editing accuracy.
+     2. **Prefer dedicated fast / flash coding tier at high effort**: pick a dedicated fast/flash-tier coding model (lighter than the balanced Current tier) at its **highest available reasoning effort** (`xhigh` > `high` > `medium`).
+     3. **Family tie-breaker**: when multiple dedicated fast/flash coding tiers have remaining quota, prefer the **Gemini family** fast/flash tier first; otherwise pick the strongest available fast/flash coding tier from another family.
+     4. **Safe fallback**: if no dedicated fast/flash coding tier has remaining quota, fall back to a lower effort tier (at least `medium`) of the balanced coding tier; if no lighter reliable coding model is available, set Lightweight to `same as current model` without forcing an unreliable downgrade.
+3. **Announce the resolved roster in chat before entering Phase 1**:
+   - Current Model (Coordinator / Core Implementation): `<current-model>`
+   - Flagship Model (Gate 1 & Gate 2 Independent Audit): `<flagship-model>`
+   - Lightweight Model (Mechanical / Detailed-Spec Parallel Slices): `<lightweight-model>` (or `N/A (audit-only run)`)
+4. **Reuse within the run**: reuse these exact resolved models across all phases without redundant `swarm` `models` calls. If quota or capacity interrupts a worker mid-run, use `swarm` `action: "model"` to step to the next best model in that role's tier and inform the user. Never silently fall back from Flagship audit to coordinator self-review.
 
 ## Swarm Coexistence Rules
 
-Check `swarm` `action: "status"` first:
-- **No active swarm yet**: set a concise swarm title (`action: "title"`), then add workers as needed.
+Using the `swarm` `action: "status"` result from Phase 0:
+- **No active swarm yet**: set a concise swarm title (`action: "title"`) before adding the first worker.
 - **Active swarm already exists**: reuse it cleanly—never disrupt or kill unrelated existing workers. Before a Diff Audit, ensure all implementation workers have merged/landed their edits into the unified working copy (or pass the exact branch/commit range to audit).
 
-## Full 5-Phase Workflow
+## Full Workflow (Phase 1 -> Phase 5)
 
-### Phase 1: Scope, Impact, Acceptance Checklist, and Plan (Coordinator)
+### Phase 1: Scope, Impact, Acceptance Checklist, and Execution Routing (Coordinator)
 1. Inspect only the relevant code, contracts, callers, and tests to understand the real end-to-end flow.
 2. Map **horizontal impact**: identify shared owners, callers, consumers, schemas, configs, and sibling entrypoints affected by the change.
 3. Produce a concise, concrete implementation plan covering:
@@ -60,49 +73,58 @@ Check `swarm` `action: "status"` first:
    - Goal and behavior boundaries (what changes and what stays unchanged)
    - Root cause / architectural approach and canonical owner(s)
    - Concrete files to modify, add, or delete
+   - **Execution & Model Routing Plan** (for multi-slice work): table listing `Slice | Owned Files (disjoint) | Stage (Serial Contract / Parallel Fan-out) | Model Tier (Current / Lightweight) | Reason`. For a single small slice or tightly coupled edit, explicitly note `Single slice — direct coordinator execution (no worker)`.
    - Verification plan (exact commands/tests to run)
 4. If a requirement or product trade-off can only be decided by the user, clarify it before locking the plan.
 
-### Phase 2: Gate 1 — Independent Plan Audit (Cold-Start Read-Only Auditor)
-1. Resolve the strongest available reasoning model + highest effort via `swarm` `models`.
-2. Spawn a read-only auditor worker (`plan-auditor-r1`) via `swarm` `add`:
-   - `model`: resolved strongest model + highest effort
+### Phase 2: Gate 1 — Independent Plan Audit (Cold-Start Read-Only Flagship)
+1. Spawn a read-only auditor worker (`plan-auditor-r1`) via `swarm` `add` using the **Flagship Model** from Phase 0:
    - `workspace`: `"inherit"` (read-only view of the workspace; no clone overhead)
    - **Omit `fork`** (cold start—never pass coordinator reasoning history, to avoid anchor bias)
-3. Write a strictly **neutral, factual `brief`** (no coordinator self-justifications, persuasion, or leading conclusions) containing:
+2. Write a strictly **neutral, factual `brief`** (no coordinator self-justifications, persuasion, or leading conclusions) containing:
    - Verbatim user requirements and constraints
-   - The proposed plan and numbered Acceptance Checklist
+   - The proposed plan, numbered Acceptance Checklist, and Execution & Model Routing Plan
    - **Factual Context Index** (to save flagship search turns): exact target file paths, key symbols, and already-located caller paths/lines—explicitly instructing the auditor to treat it only as a starting map, verify directly on disk, and inspect beyond it for missed callers
+   - Audit scope reminder: verify both technical correctness AND whether parallel file boundaries have hidden coupling or any `Lightweight`-routed slice has hidden complexity that should stay on `Current`
    - Strict read-only rule: inspect files and git state freely, but **do not** edit files or mutate repo state
    - The **Findings-First Audit Bar** (below)
-4. Triage every finding against actual code and requirements:
-   - Accept confirmed `P0`/`P1` findings and revise the plan and Acceptance Checklist.
-   - **No silent `P0`/`P1` dismissal**: if you dispute a `P0`/`P1` as a false positive or out-of-scope, you must verify it with hard code/requirement evidence and record both the auditor's original finding and your evidence for the final report; if a genuine trade-off remains, escalate to the user instead of overriding.
+3. Triage every finding against actual code and requirements:
+   - Accept confirmed `P0`/`P1` findings and revise the plan, Acceptance Checklist, and routing table (including upgrading any risky `Lightweight` slice back to `Current`).
+   - **No silent `P0`/`P1` dismissal**: if you dispute a `P0`/`P1` as a false positive or out-of-scope, verify it with hard code/requirement evidence and record both the auditor's original finding and your evidence for the final report; if a genuine trade-off remains, escalate to the user instead of overriding.
    - If the plan changed substantially, run at most one follow-up audit round (`plan-auditor-r2`).
-5. Once Gate 1 clears, `kill` the finished plan auditor worker(s).
+4. Once Gate 1 clears, `kill` the finished plan auditor worker(s).
 
-### Phase 3: Implementation, Post-Merge Verification, and Pre-Flight (Coordinator / Optional Parallel Workers)
+### Phase 3: Native Swarm Parallel Implementation, Verification, and Pre-Flight
 1. Execute the approved plan with minimal, clean changes:
-   - **Focused or tightly coupled edits**: implement directly in the coordinator session.
-   - **Large, separable multi-area edits**: optionally spawn parallel execution workers via `swarm` `add` with `model` omitted (inheriting the coordinator's active model) and `workspace: "share"` so concurrent authors never collide on files.
+   - **Single small slice or tightly coupled edits**: implement directly in the coordinator session on the Current Model—do **not** spawn an execution worker (avoids startup/merge overhead exceeding the gain).
+   - **Multi-slice parallelizable work (native `swarm` fan-out / fan-in)**:
+     - **Stage A — Shared contracts first (serial, Current Model)**: if parallel slices depend on shared interfaces, schemas, or types, land those shared contracts in the coordinator first.
+     - **Stage B — Native `swarm` parallel execution (`workspace: "share"`)**:
+       - **Homogeneous sharded slices** (same modification rule applied across multiple independent modules/directories/files): call `swarm` `add` once with native `tasks: [...]` + shared `brief` + `workspace: "share"` to spawn `<name>-1`..`<name>-<k>`.
+       - **Heterogeneous domain slices** (distinct responsibilities such as backend, frontend, docs, tests): spawn named workers in parallel via `swarm` `add` (`workspace: "share"`).
+       - **Strict file ownership**: every execution worker's `brief` must list its exact **Owned Files**, forbid editing unowned/shared files, and include the relevant Acceptance Checklist items and detailed spec from Phase 1.
+       - **Tiered model routing**:
+         - Omit `model` (inheriting **Current Model**) for core architecture, concurrency/state machines, auth/security, data consistency, root-cause debugging, or complex cross-cutting logic.
+         - Pass `model: <lightweight-model>` (when distinct from Current Model) for Gate-1-approved **mechanical/templated edits** (cross-file renames, config/schema migrations, boilerplate/DTO/doc/i18n sync, standard unit tests from explicit cases) or **high-control detailed-spec slices** where target files, logic branches, and contracts are completely specified with zero architectural ambiguity.
+       - **Auto-escalation**: if a Lightweight worker drifts off spec or repeatedly fails local checks, escalate that slice back to the Current Model (via `swarm` `action: "model"` or direct coordinator takeover) instead of letting it loop.
 2. Do not add speculative fallbacks, duplicate parallel mechanisms, or defensive band-aids without a concrete reachable failure mode.
-3. **Unified landing & serialized verification**:
+3. **Stage C — Unified landing & serialized verification**:
    - Never treat an execution worker's isolated self-report ("done / tests pass") as final verification.
    - Land/merge all parallel execution workers' edits into the main working copy first, then run the full planned verification commands **sequentially** on the unified working copy (preventing concurrent stateful test collisions and catching cross-worker integration breaks). Inspect actual raw output.
 4. **Fast Pre-Flight Check before Gate 2** (prevents avoidable flagship re-audit rounds):
    - Check `git status --short` and `git diff --stat` for stray temporary files, debug leftovers, or unintended edits.
    - Quickly cross-check every item on the Acceptance Checklist and scan new changes for leftover `TODO`/`FIXME`, stubs, or unrun verification commands. Fix obvious gaps immediately before launching Gate 2.
 
-### Phase 4: Gate 2 — Independent Diff Audit (Fresh Cold-Start Read-Only Auditor)
-1. Spawn a **new** cold-start read-only auditor (`diff-auditor-r1`) on the resolved strongest model + highest effort (`workspace: "inherit"`, no `fork`).
-   - **Large multi-domain diffs (optional sharding)**: keep a single auditor for small/medium diffs to conserve quota. When a unified diff spans many files across cleanly separable domains (e.g., 15+ files across distinct subsystems), you may spawn 2–3 parallel cold-start read-only auditors sliced by domain (each auditing its slice, cross-boundary contracts, and relevant Acceptance Checklist items) to reduce wall-clock latency and long-context decay.
+### Phase 4: Gate 2 — Independent Diff Audit (Fresh Cold-Start Read-Only Flagship)
+1. Spawn a **new** cold-start read-only auditor (`diff-auditor-r1`) on the **Flagship Model** from Phase 0 (`workspace: "inherit"`, no `fork`).
+   - **Large multi-domain diffs (optional sharding)**: keep a single auditor for small/medium diffs to conserve quota. When a unified diff spans many files across cleanly separable domains (e.g., 15+ files across distinct subsystems), you may spawn 2–3 parallel cold-start read-only auditors sliced by domain (or via `tasks`) to reduce wall-clock latency and long-context decay.
 2. Write a strictly **neutral, factual `brief`** (no coordinator self-justifications, leading narratives, or worker summaries) containing:
    - Verbatim user requirements and the Gate 1-approved **numbered Acceptance Checklist**
    - **Factual Context Index**: exact unified diff scope (staged, unstaged, relevant untracked files, and `merge-base..HEAD` when on a feature branch), `git diff --stat`, changed file list, and key caller paths—instructing the auditor to inspect real files and `git diff` directly on disk and never trust verbal claims
    - **Raw verification evidence**: exact commands executed on the unified working copy, exit codes, and key raw output (never paraphrased "all tests passed" summaries)
    - Strict read-only rule and the **Findings-First Audit Bar** below
 3. Triage findings objectively:
-   - Fix confirmed `P0`/`P1` issues cleanly (either directly in the coordinator or by routing back to the responsible waiting execution worker, then re-landing into the unified working copy) and re-run affected verification sequentially.
+   - Fix confirmed `P0`/`P1` issues cleanly (either directly in the coordinator or by routing back to the responsible waiting execution worker—escalating any Lightweight worker to the Current Model if the defect requires non-trivial logic rework—then re-landing into the unified working copy) and re-run affected verification sequentially.
    - **No silent `P0`/`P1` dismissal**: never quietly drop a `P0`/`P1`. Either verify it false with hard repo/runtime evidence and disclose both the auditor's original finding and your rebuttal evidence in the Phase 5 report, or escalate unresolved trade-offs to the user.
    - **Delta-focused re-audit (`diff-auditor-r2`)**: if material code changed to address `P0`/`P1` findings, spawn a fresh cold-start re-audit (`diff-auditor-r2`) with: (a) R1's `P0`/`P1` checklist, (b) the incremental fix diff since R1 + raw re-verification output, and (c) the original Acceptance Checklist. Instruct R2 to verify closure of every R1 finding, inspect regression blast radius of the fixes, and confirm zero regressions on the Acceptance Checklist without re-exploring untouched areas from scratch.
    - **Iteration cap**: stop automated fix/re-audit cycles after **2 rounds** (3 max if round 2 has only minor verification residuals). If blocking findings remain, stop and escalate the concrete trade-off to the user.
@@ -113,7 +135,7 @@ Check `swarm` `action: "status"` first:
    - What changed and key files touched
    - Acceptance Checklist status summary
    - Verification commands run and actual results
-   - Exact auditor model used, rounds executed, resolved findings, any disputed/dismissed `P0`/`P1` items (with auditor original finding + concrete rebuttal evidence), and any remaining `P2` notes or open trade-offs
+   - Models used (Current, Flagship, and Lightweight if spawned), parallel slices executed, audit rounds completed, resolved findings, any disputed/dismissed `P0`/`P1` items (with auditor original finding + concrete rebuttal evidence), and any remaining `P2` notes or open trade-offs
 
 ## Findings-First Audit Bar (Include in Every Auditor Brief)
 

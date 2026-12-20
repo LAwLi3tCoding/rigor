@@ -11,14 +11,14 @@
 <p align="center">
   <a href="https://github.com/LAwLi3tCoding/rigor/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/platform-Antigravity-0EA5E9.svg" alt="Antigravity Plugin" />
-  <img src="https://img.shields.io/badge/version-0.2.0-06B6D4.svg" alt="Version 0.2.0" />
+  <img src="https://img.shields.io/badge/version-0.3.0-06B6D4.svg" alt="Version 0.3.0" />
   <img src="https://img.shields.io/badge/model%20lock--in-none-22C55E.svg" alt="Zero Model Lock-in" />
 </p>
 
 <p align="center">
   <a href="#why-rigor">Why Rigor</a> ·
   <a href="#how-it-works">How It Works</a> ·
-  <a href="#model-strategy--tie-breaker-logic">Model Strategy</a> ·
+  <a href="#model-strategy--three-tier-routing">Model Strategy</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#commands--usage">Commands</a> ·
   <a href="#audit-quality-bar">Audit Bar</a>
@@ -67,45 +67,43 @@ A fast frontier coding model (such as *Gemini 4 Neon (High)*) handles 90% of day
 
 ```mermaid
 flowchart LR
-    A["Phase 1: Coordinator<br/>(Active Session Model)<br/>Scope, Checklist & Plan"] --> B["Phase 2: Gate 1<br/>Plan Audit<br/>(Cold-Start Read-Only Flagship)"]
+    P0["Phase 0: Model Roster<br/>Resolve & Announce<br/>Current / Flagship / Lightweight"] --> A["Phase 1: Coordinator<br/>(Current Model)<br/>Checklist, Plan & Routing"]
+    A --> B["Phase 2: Gate 1<br/>Plan & Routing Audit<br/>(Cold-Start Read-Only Flagship)"]
     B -->|P0 / P1 findings| A
-    B -->|PASS| C["Phase 3: Implementation<br/>(Coordinator or Parallel Workers)<br/>Post-Merge Serial Verify & Pre-Flight"]
+    B -->|PASS| C["Phase 3: Implementation<br/>Single Slice Direct or Native Swarm<br/>(Current + Lightweight Parallel)<br/>Post-Merge Serial Verify & Pre-Flight"]
     C --> D["Phase 4: Gate 2<br/>Diff & Completeness Audit<br/>(Fresh Cold-Start Flagship / Sharded)"]
     D -->|P0 / P1 findings| C
-    D -->|PASS| E["Phase 5: Teardown<br/>Kill Auditors & Report"]
+    D -->|PASS| E["Phase 5: Teardown<br/>Kill Workers & Report"]
 ```
 
-### Swarm Coexistence
+### Swarm Coexistence & Native Parallel Development
 
 Rigor is built directly on Antigravity's native `swarm` coordination model:
 
-- **In a fresh conversation**: `/rigor` or `/audit` initializes a swarm automatically, runs the cold-start read-only auditor with `workspace: "inherit"` (zero clone/merge cost), and tears down finished temporary auditors when done.
-- **In an active `/swarm` session**: Rigor detects and reuses the existing swarm board without disturbing active workers. During `/rigor`, large separable edits can fan out to parallel execution workers (inheriting the coordinator's active model with `workspace: "share"` for safe concurrent edits); all worker edits are landed into the unified working copy and verified **sequentially** before Gate 2 audits the unified diff.
+- **In a fresh conversation**: `/rigor` or `/audit` initializes a swarm automatically, runs cold-start read-only auditors with `workspace: "inherit"` (zero clone/merge cost), and tears down finished temporary workers when done.
+- **In an active `/swarm` session**: Rigor detects and reuses the existing swarm board without disturbing unrelated active workers.
+- **Single slice vs. multi-slice parallel execution**:
+  - **Single small slice or tightly coupled edits**: implemented directly in the coordinator session (no worker startup/merge overhead).
+  - **Multi-slice parallelizable work**: shared contracts land serially first on the Current model, then independent slices fan out via native `swarm` `add` (`tasks: [...]` for homogeneous sharded slices or parallel named workers for heterogeneous domains) with `workspace: "share"` and disjoint file ownership. Mechanical or fully specified slices route to the **Lightweight** model, while core/complex slices inherit the **Current** model. All worker edits land into the unified working copy and pass **sequential** verification before Gate 2.
 
 ---
 
-## Model Strategy & Tie-Breaker Logic
+## Model Strategy & Three-Tier Routing
 
-Rigor contains **zero hardcoded model versions or codenames** in its skills. It separates the coordinator role from the auditor role so your workflow automatically improves as new models launch.
+Rigor contains **zero hardcoded model versions or codenames** in its skills. At the start of every `/rigor` run (**Phase 0**), Rigor queries `swarm` (`action: "models", all: true`) in parallel with `swarm` `status`, dynamically resolves three roles, and announces the exact model roster in chat before planning begins:
 
-### Recommended Coordinator Model (Active Session)
+| Role | Responsibility | Selection Rule |
+|---|---|---|
+| **Current Model** | Coordinator, planning, shared contracts, core/complex implementation, single-slice edits | Your active session model (never mutated; complex workers inherit it when `model` is omitted) |
+| **Flagship Model** | Gate 1 Plan/Routing Audit & Gate 2 Diff/Completeness Audit | Heaviest deep-reasoning flagship tier (excluding `*orchestrator*`) -> Gemini-family tie-breaker -> highest available effort (`xhigh` > `high` > `medium` > `low`) |
+| **Lightweight Model** | Mechanical/templated edits and Gate-1-approved detailed-spec parallel slices (`N/A` in audit-only modes) | Dedicated fast/flash coding tier (excluding `*orchestrator*`, `*lite*`, `*nano*`) at its **highest available effort** (`xhigh` > `high` > `medium`) -> Gemini-family tie-breaker -> safe fallback to balanced lower effort (`>= medium`) or Current model |
 
-Keep your active Antigravity session on a **fast, balanced frontier coding model**—for example, **Gemini 4 Neon (High)** or an equivalent high-speed coding model available in your account.
-
-- Fast enough for high-frequency back-and-forth clarification, repository exploration, and parallel worker coordination.
-- Strong enough to execute multi-file changes cleanly without triggering constant rework.
-- Rigor never mutates or overrides your active session model setting.
-
-### Automatic Auditor Selection & Tie-Breaker Rules
-
-Before launching any auditor worker (unless you explicitly pass `model=<model-id>`), Rigor calls `swarm` (`action: "models", all: true`) to inspect your live model catalog and remaining quotas, then picks the auditor in this exact deterministic order:
-
-1. **Exclude composite orchestrators**: Filter out wrapper presets (such as `*orchestrator*`). An auditor must be a single direct reasoning model.
-2. **Rank by flagship capability tier before effort label**: Always select the **heaviest, highest-capability deep-reasoning flagship tier** over balanced, fast, lightweight, mini, or flash tiers—even if a lighter model exposes a higher effort label (e.g., a lighter tier with `xhigh` never outranks a heavier flagship whose top tier is `high`).
-3. **Tie-breaker across top-tier flagship families**: When multiple top-tier flagship deep-reasoning models are available with remaining quota, **prefer the Gemini-family flagship first**; if no Gemini flagship is available or it hits quota/capacity, automatically fall back to the strongest available flagship deep-reasoning model from another provider.
-4. **Pick the highest available effort tier**: On the chosen flagship model, select its maximum available reasoning effort tier (`xhigh` > `high` > `medium` > `low`).
-
-> **Example in a typical Antigravity environment:** With *Gemini 4 Neon (High)* as your active coordinator, Rigor's dynamic selection resolves to *Gemini 4 Carbon (High)* for Gate 1 and Gate 2 audits (skipping composite orchestrators and lighter `xhigh` tiers), and transparently steps down to the next strongest flagship if quota runs out mid-audit.
+> **Example in a typical Antigravity environment:** With *Gemini 4 Neon (High)* as your active coordinator, Phase 0 resolves and displays:
+> - **Current**: *Gemini 4 Neon (High)*
+> - **Flagship**: *Gemini 4 Carbon (High)*
+> - **Lightweight**: *Gemini 4 Helium (XHigh / High)*
+>
+> You can override the Flagship auditor via `model=<id>` (or `auditor=<id>`) and the Lightweight executor via `light=<id>`. If a Lightweight worker drifts or hits a non-trivial logic `P0`/`P1`, Rigor automatically escalates that slice back to the Current model.
 
 ---
 
@@ -143,7 +141,7 @@ cd rigor && git pull && agy plugin install .
 
 | Command | Mode | Description |
 |---|---|---|
-| `/rigor <task>` | Full 5-phase loop | Scope & plan -> Gate 1 plan audit -> implement & verify -> Gate 2 diff audit -> cleanup & report. |
+| `/rigor <task>` | Full Phase 0–5 loop | Announce 3-tier models -> plan & routing -> Gate 1 audit -> native swarm parallel/tiered implementation & verify -> Gate 2 audit -> report. |
 | `/rigor plan [target]` | Gate 1 only | Run only the independent pre-implementation plan audit. |
 | `/rigor diff [range]` | Gate 2 only | Run only the independent post-implementation diff audit. |
 | `/audit [target]` | Standalone (auto) | Auto-detects plan vs. diff from workspace state and runs a single cold-start read-only audit. |
@@ -155,6 +153,7 @@ cd rigor && git pull && agy plugin install .
 ```text
 /rigor Refactor the auth token refresh pipeline to support concurrent callers
 /rigor plan Evaluate the proposed database migration before touching code
+/rigor light=<fast-model-id> Migrate all 12 service configs to the new v2 schema
 /audit diff
 /audit diff origin/main..HEAD and fix
 /audit plan model=<explicit-model-id>
@@ -183,7 +182,8 @@ Rigor keeps flagship latency and quota focused on genuine reasoning instead of r
 - **Fast pre-flight before Gate 2**: Coordinators run a quick deterministic check on the merged working copy (`git status --short`, Acceptance Checklist sanity check, leftover `TODO`/temp files, sequential verification pass) so cheap mistakes do not burn a flagship re-audit round.
 - **Delta-focused re-audits (`r2`)**: Follow-up re-audits target R1's `P0`/`P1` closure, incremental fix diff, regression blast radius, and Acceptance Checklist integrity without re-exploring untouched files from scratch.
 - **Optional sharded diff audits**: For very large multi-domain diffs (e.g., 15+ files across cleanly separable subsystems), Gate 2 can fan out to 2–3 parallel cold-start read-only auditors by domain slice to cut wall-clock wait time and prevent long-context attention decay.
-- **Run-scoped model reuse & call batching**: Resolves the strongest auditor model once per `/rigor` run (reused across Gate 1, Gate 2, and re-audits unless quota switches) and batches independent `swarm`/git checks.
+- **Run-scoped three-tier roster & call batching**: Phase 0 resolves Current / Flagship / Lightweight models once per `/rigor` run (batched with `swarm` `status`) and reuses them across all phases unless quota/escalation switches a worker.
+- **Native swarm parallelization & Lightweight routing**: Multi-slice work fans out via native `swarm` `tasks`/domain workers (`workspace: "share"`), routing mechanical or fully specified slices to fast/flash high-effort models while keeping single small slices directly in the coordinator to avoid worker startup overhead.
 
 ---
 
