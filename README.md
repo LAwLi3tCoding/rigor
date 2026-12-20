@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/LAwLi3tCoding/rigor/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/platform-Antigravity-0EA5E9.svg" alt="Antigravity Plugin" />
-  <img src="https://img.shields.io/badge/version-0.3.1-06B6D4.svg" alt="Version 0.3.1" />
+  <img src="https://img.shields.io/badge/version-0.3.2-06B6D4.svg" alt="Version 0.3.2" />
   <img src="https://img.shields.io/badge/model%20lock--in-none-22C55E.svg" alt="Zero Model Lock-in" />
 </p>
 
@@ -96,7 +96,7 @@ Rigor contains **zero hardcoded model versions or codenames** in its skills. At 
 |---|---|---|
 | **Current Model** | Coordinator, planning, shared contracts, core/complex implementation, single-slice edits | Your active session model (never mutated; complex workers inherit it when `model` is omitted) |
 | **Flagship Model** | Gate 1 Plan/Routing Audit & Gate 2 Diff/Completeness Audit | Heaviest deep-reasoning flagship tier (excluding `*orchestrator*`) -> Gemini-family tie-breaker -> highest available effort (`xhigh` > `high` > `medium` > `low`) |
-| **Lightweight Model** | Mechanical/templated edits and Gate-1-approved detailed-spec parallel slices (`N/A` in audit-only modes) | Dedicated fast/flash coding tier (excluding `*orchestrator*`, `*lite*`, `*nano*`) at **at least `high` effort** (`xhigh` > `high`, never `medium`/`low`) -> Gemini-family tie-breaker -> safe fallback to Current model |
+| **Lightweight Model** | Mechanical/templated edits and Gate-1-approved detailed-spec parallel slices (`N/A` in audit-only modes) | Strictly lighter than Current: dedicated fast/flash coding tier (excluding `*orchestrator*`, `*lite*`, `*nano*`) at **at least `high` effort** (`xhigh` > `high`, never `medium`/`low`) -> Gemini-family tie-breaker -> safe fallback to Current model |
 
 > **Example in a typical Antigravity environment:** With *Gemini 4 Neon (High)* as your active coordinator, Phase 0 resolves and displays:
 > - **Current**: *Gemini 4 Neon (High)*
@@ -180,8 +180,8 @@ Rigor keeps flagship latency and quota focused on genuine reasoning instead of r
 
 - **Factual context index**: Coordinators pre-package a strictly neutral starting map (changed files, `git diff --stat`, key symbols/callers, raw verification output) with zero self-justifications—cutting cold-start flagship search turns while requiring disk-first verification.
 - **Fast pre-flight before Gate 2**: Coordinators run a quick deterministic check on the merged working copy (`git status --short`, Acceptance Checklist sanity check, leftover `TODO`/temp files, sequential verification pass) so cheap mistakes do not burn a flagship re-audit round.
-- **Delta-focused re-audits (`r2`)**: Follow-up re-audits target R1's `P0`/`P1` closure, incremental fix diff, regression blast radius, and Acceptance Checklist integrity without re-exploring untouched files from scratch.
-- **Optional sharded diff audits**: For very large multi-domain diffs (e.g., 15+ files across cleanly separable subsystems), Gate 2 can fan out to 2–3 parallel cold-start read-only auditors by domain slice to cut wall-clock wait time and prevent long-context attention decay.
+- **Delta-focused re-audits (`r2`)**: Follow-up re-audits target R1's `P0`/`P1` closure, fix scope since R1 (commit range when committed, or exact modified files/hunks + unified diff when uncommitted—never forcing extra git commits), regression blast radius, and Acceptance Checklist integrity without re-exploring untouched files from scratch.
+- **Optional sharded diff audits**: For very large multi-domain diffs (e.g., 15+ files across cleanly separable subsystems), Gate 2 can fan out to 2–3 parallel cold-start read-only auditors by domain slice (every checklist item and cross-domain boundary assigned; strict logical-AND verdict) to cut wall-clock wait time and prevent long-context attention decay.
 - **Run-scoped three-tier roster & call batching**: Phase 0 resolves Current / Flagship / Lightweight models once per `/rigor` run (batched with `swarm` `status`) and reuses them across all phases unless quota/escalation switches a worker.
 - **Native swarm parallelization & Lightweight routing**: Multi-slice work fans out via native `swarm` `tasks`/domain workers (`workspace: "share"`), routing mechanical or fully specified slices to fast/flash high-effort models while keeping single small slices directly in the coordinator to avoid worker startup overhead.
 
@@ -194,7 +194,7 @@ Rigor keeps flagship latency and quota focused on genuine reasoning instead of r
 - **Serialized post-merge verification**: Parallel execution workers never self-certify final readiness; all edits merge into the unified working copy and pass sequential verification before Gate 2.
 - **Bounded iteration**: Automated fix-and-reaudit loops are capped at **2 rounds** (3 max for minor verification residuals) to prevent runaway quota burn; unresolved trade-offs escalate back to you.
 - **Read-only by default on `/audit`**: `/audit` reports triaged findings without modifying files unless you explicitly ask to fix them (e.g., `/audit diff and fix`).
-- **Clean worker lifecycle**: Temporary read-only auditors are terminated once their gate closes; execution workers are only terminated after their edits are safely merged into the working copy.
+- **Clean worker lifecycle**: Temporary read-only auditors are terminated once their gate closes (including standalone `/rigor diff` and `/audit` runs); parallel execution workers are terminated right after landing into the unified working copy so Gate 2 fixes never bounce back into stale pre-merge worktrees.
 
 ---
 

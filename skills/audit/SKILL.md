@@ -62,7 +62,7 @@ Never hardcode or guess a specific model version or codename:
    - `workspace`: `"inherit"` (read-only access to the live workspace)
    - **Omit `fork`** so the auditor starts with a clean conversation free of confirmation bias
    - `brief`: target scope, read-only constraint (no edits, no commits, no state mutation), and the **Audit Bar** below
-   - **Large multi-domain diffs (optional sharding)**: for small/medium diffs use a single auditor to save quota. For very large diffs across cleanly separable domains (e.g., 15+ files across distinct subsystems), you may spawn 2–3 parallel cold-start read-only auditors by domain slice to reduce latency and long-context decay.
+   - **Large multi-domain diffs (optional sharding)**: for small/medium diffs use a single auditor to save quota. For very large diffs across cleanly separable domains (e.g., 15+ files across distinct subsystems), you may spawn 2–3 parallel cold-start read-only auditors by domain slice to reduce latency and long-context decay. Assign every requirement item and cross-domain boundary to at least one shard; overall verdict is `BLOCK` if any shard blocks.
 4. **Triage and present results**:
    - Wait for the auditor's report on the board.
    - Verify each reported finding against actual code, callers, and requirements so false positives are separated cleanly from real defects.
@@ -75,7 +75,7 @@ Never hardcode or guess a specific model version or codename:
      - Any auditor items dismissed as false positives or out-of-scope (original finding + brief hard evidence)
 5. **Cleanup**: `kill` the temporary read-only auditor worker(s) once the report is delivered (or after the final re-audit if fixing was requested).
 6. **Optional fix-and-reaudit loop** (only when user explicitly requested fixing):
-   - Fix confirmed `P0`/`P1` findings cleanly, re-run verification sequentially on the unified working copy, and launch a **delta-focused** fresh re-audit (`-r2`) carrying R1's `P0`/`P1` list, the incremental fix diff + raw re-verification output, and any original requirements/acceptance checklist to confirm closure and zero regressions.
+   - Fix confirmed `P0`/`P1` findings cleanly, re-run verification sequentially on the unified working copy, and launch a **delta-focused** fresh re-audit (`-r2`) carrying R1's `P0`/`P1` list, the fix scope since R1 (exact fix commit range if committed, or exact modified files/hunks since R1 plus unified diff scope when uncommitted—without creating extra commits just for R2) + raw re-verification output, and any original requirements/acceptance checklist to confirm closure and zero regressions.
    - Cap automated fix/re-audit loops at **2 rounds** (3 max for minor verification residuals); escalate unresolved trade-offs to the user.
 
 ## Audit Bar (Include in Auditor Brief)
