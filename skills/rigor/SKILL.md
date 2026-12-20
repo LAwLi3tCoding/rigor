@@ -48,9 +48,9 @@ Never hardcode or guess a specific model version or codename. At the start of ev
      4. **Highest effort on the chosen flagship**: select its highest available reasoning effort tier (`xhigh` > `high` > `medium` > `low`).
    - **Lightweight Model** (mechanical or detailed-spec slices during parallel Phase 3; mark `N/A (audit-only run)` for `/rigor plan` or `/rigor diff`):
      1. **Exclude composite orchestrators and ultra-minimal text tiers**: ignore `*orchestrator*` as well as ultra-light/minimal tiers (`*lite*`, `*nano*`) that lack reliable multi-file editing accuracy.
-     2. **Prefer dedicated fast / flash coding tier at high effort**: pick a dedicated fast/flash-tier coding model (lighter than the balanced Current tier) at its **highest available reasoning effort** (`xhigh` > `high` > `medium`).
-     3. **Family tie-breaker**: when multiple dedicated fast/flash coding tiers have remaining quota, prefer the **Gemini family** fast/flash tier first; otherwise pick the strongest available fast/flash coding tier from another family.
-     4. **Safe fallback**: if no dedicated fast/flash coding tier has remaining quota, fall back to a lower effort tier (at least `medium`) of the balanced coding tier; if no lighter reliable coding model is available, set Lightweight to `same as current model` without forcing an unreliable downgrade.
+     2. **Prefer dedicated fast / flash coding tier at high effort (`>= high`)**: pick a dedicated fast/flash-tier coding model (lighter than the balanced Current tier) at its **highest available reasoning effort** (`xhigh` > `high`; never select `medium` or `low`).
+     3. **Family tie-breaker**: when multiple dedicated fast/flash coding tiers have remaining quota at `high` or `xhigh`, prefer the **Gemini family** fast/flash tier first; otherwise pick the strongest available fast/flash coding tier at `high`/`xhigh` from another family.
+     4. **Safe fallback**: if no dedicated fast/flash coding tier has remaining quota at `high` or `xhigh`, set Lightweight to `same as current model` without downgrading to `medium`/`low`.
 3. **Announce the resolved roster in chat before entering Phase 1**:
    - Current Model (Coordinator / Core Implementation): `<current-model>`
    - Flagship Model (Gate 1 & Gate 2 Independent Audit): `<flagship-model>`
