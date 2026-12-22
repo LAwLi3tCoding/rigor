@@ -40,11 +40,13 @@ Optional user overrides:
 Never hardcode or guess a specific model version or codename. At the start of every `/rigor` run:
 1. Call `swarm` `action: "models", all: true` in parallel with `swarm` `action: "status"` to inspect live models, remaining quotas, and existing swarm state.
 2. Resolve the three model roles dynamically (always using exact model names returned by `swarm` `models`; **never** infer capability tier from alphabetical order or from whether a model exposes `xhigh`):
-   - **Tier Classification Signals (non-exhaustive heuristics applied to live `swarm` `models`)**:
-     - **Flagship tier**: `carbon`, `astra`, `fable`
-     - **Mainline / Workhorse tier**: `neon`, `opus`, `sol`
-     - **Flash / Lightweight tier**: `helium`, `flash`, `haiku`, `terra`, `luna` (excluding `*lite*`, `*nano*`)
-     - If an unfamiliar codename appears that does not match these signals, do **not** guess from alphabetical order or `xhigh` suffix—verify via live model docs or ask the user in one short line.
+   - **Tier Classification (metadata-first, heuristics fallback)**:
+     - If `swarm` `models` returns explicit tier/capability metadata or descriptions, use those fields first alongside the user's tier boundaries below.
+     - Otherwise (when `swarm` `models` returns only bare IDs, display names, and quotas), apply these non-exhaustive tier signals:
+       - **Flagship tier**: `carbon`, `astra`, `fable`
+       - **Mainline / Workhorse tier**: `neon`, `opus`, `sol`
+       - **Flash / Lightweight tier**: `helium`, `flash`, `haiku`, `terra`, `luna` (excluding `*lite*`, `*nano*`)
+     - If an unfamiliar codename appears without tier metadata and outside these signals, do **not** guess from alphabetical order or `xhigh` suffix—verify via live model docs or ask the user in one short line.
    - **Current Model** (coordinator, planning, shared contracts, core/complex edits, and single-slice tasks): the active session's current model (never mutated; execution workers inherit it when `model` is omitted).
    - **Flagship Model** (Gate 1 & Gate 2 cold-start read-only audits):
      1. **Exclude composite orchestrators**: ignore wrapper/orchestrator presets (e.g., `*orchestrator*`); must be a single direct model.

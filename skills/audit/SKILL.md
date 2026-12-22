@@ -38,11 +38,13 @@ Never hardcode or guess a specific model version or codename:
 1. If the user explicitly passed a model override (e.g., `model=<id>`), use it.
 2. Otherwise call `swarm` `action: "models", all: true` (in parallel with `swarm` `action: "status"` to save a turn) to inspect live available models and remaining quotas.
 3. Select the auditor model in this exact priority order (**never** infer capability tier from alphabetical order or from whether a model exposes `xhigh`):
-   - **Tier Classification Signals (non-exhaustive heuristics applied to live `swarm` `models`)**:
-     - **Flagship tier**: `carbon`, `astra`, `fable`
-     - **Mainline / Workhorse tier**: `neon`, `opus`, `sol`
-     - **Flash / Lightweight tier**: `helium`, `flash`, `haiku`, `terra`, `luna`
-     - If an unfamiliar codename appears, do **not** guess from alphabetical order or `xhigh` suffix—verify via live model docs or ask the user in one short line.
+   - **Tier Classification (metadata-first, heuristics fallback)**:
+     - If `swarm` `models` returns explicit tier/capability metadata or descriptions, use those fields first alongside the tier boundaries below.
+     - Otherwise (when `swarm` `models` returns only bare IDs, display names, and quotas), apply these non-exhaustive tier signals:
+       - **Flagship tier**: `carbon`, `astra`, `fable`
+       - **Mainline / Workhorse tier**: `neon`, `opus`, `sol`
+       - **Flash / Lightweight tier**: `helium`, `flash`, `haiku`, `terra`, `luna`
+     - If an unfamiliar codename appears without tier metadata and outside these signals, do **not** guess from alphabetical order or `xhigh` suffix—verify via live model docs or ask the user in one short line.
    - **Exclude composite orchestrators**: ignore wrapper/orchestrator presets (e.g., `*orchestrator*`); the auditor must be a single direct model.
    - **Capability tier before effort label**: pick from the **Flagship tier** (`carbon`, `astra`, `fable`) over Mainline or Flash tiers—even if a lower tier offers a higher effort label (e.g., `carbon-high` always outranks `neon-xhigh`). Only fall back to the strongest available **Mainline** model (`neon`, `opus`, `sol`) if no Flagship model has remaining quota.
    - **Family tie-breaker**: when multiple Flagship-tier models are available with remaining quota, prefer the **Gemini family** Flagship (`carbon`) first; otherwise fall back to the strongest available Flagship from another family (`astra`, `fable`). Among co-equal Flagships in the chosen family, prefer higher maximum reasoning effort (`xhigh` > `high`).

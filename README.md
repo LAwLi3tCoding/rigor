@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/LAwLi3tCoding/rigor/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/platform-Antigravity-0EA5E9.svg" alt="Antigravity Plugin" />
-  <img src="https://img.shields.io/badge/version-0.3.3-06B6D4.svg" alt="Version 0.3.3" />
+  <img src="https://img.shields.io/badge/version-0.3.4-06B6D4.svg" alt="Version 0.3.4" />
   <img src="https://img.shields.io/badge/model%20lock--in-none-22C55E.svg" alt="Zero Model Lock-in" />
 </p>
 
@@ -90,7 +90,7 @@ Rigor is built directly on Antigravity's native `swarm` coordination model:
 
 ## Model Strategy & Three-Tier Routing
 
-Rigor never hardcodes specific model versions. Because `swarm` `models` returns alphabetically sorted model IDs without capability tags, Rigor combines **live quota discovery** with **non-exhaustive tier classification signals** (never guessing capability from alphabetical order or `xhigh` labels) and announces the exact three-tier roster in chat during **Phase 0**:
+Rigor never hardcodes specific model versions. During **Phase 0**, Rigor inspects any explicit tier/capability metadata returned by `swarm` `models` first; when the catalog returns only alphabetically sorted IDs, display names, and quotas, Rigor applies **non-exhaustive tier classification signals** (never guessing capability from alphabetical order or `xhigh` labels; verifying unknown codenames via live docs or a 1-line check) and announces the exact three-tier roster in chat:
 
 | Role | Responsibility | Tier Signals & Selection Rule |
 |---|---|---|
