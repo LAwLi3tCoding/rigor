@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/LAwLi3tCoding/rigor/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/platform-Antigravity-0EA5E9.svg" alt="Antigravity Plugin" />
-  <img src="https://img.shields.io/badge/version-0.3.4-06B6D4.svg" alt="Version 0.3.4" />
+  <img src="https://img.shields.io/badge/version-0.4.0-06B6D4.svg" alt="Version 0.4.0" />
   <img src="https://img.shields.io/badge/model%20lock--in-none-22C55E.svg" alt="Zero Model Lock-in" />
 </p>
 
@@ -67,12 +67,13 @@ A fast frontier coding model (such as *Gemini 4 Neon (High)*) handles 90% of day
 
 ```mermaid
 flowchart LR
-    P0["Phase 0: Model Roster<br/>Resolve & Announce<br/>Current / Flagship / Lightweight"] --> A["Phase 1: Coordinator<br/>(Current Model)<br/>Checklist, Plan & Routing"]
-    A --> B["Phase 2: Gate 1<br/>Plan & Routing Audit<br/>(Cold-Start Read-Only Flagship)"]
-    B -->|P0 / P1 findings| A
+    P0["Phase 0: Model Roster<br/>Resolve & Announce<br/>Current / Flagship / Lightweight"] --> A["Phase 1: Coordinator<br/>(Current Model)<br/>Checklist, Plan & Gate Decision"]
+    A -->|High-risk / Arch / Multi-slice| B["Phase 2: Gate 1<br/>Plan & Routing Audit<br/>(Cold-Start R1 / Warm R2 Flagship)"]
+    A -->|Focused clear-direction fast path| C
+    B -->|P0 / P1 -> Warm R2| A
     B -->|PASS| C["Phase 3: Implementation<br/>Single Slice Direct or Native Swarm<br/>(Current + Lightweight Parallel)<br/>Post-Merge Serial Verify & Pre-Flight"]
-    C --> D["Phase 4: Gate 2<br/>Diff & Completeness Audit<br/>(Fresh Cold-Start Flagship / Sharded)"]
-    D -->|P0 / P1 findings| C
+    C --> D["Phase 4: Gate 2 (Mandatory)<br/>Diff & Completeness Audit<br/>(Cold-Start R1 / Warm R2 Flagship)"]
+    D -->|P0 / P1 -> Warm R2| C
     D -->|PASS| E["Phase 5: Teardown<br/>Kill Workers & Report"]
 ```
 
@@ -141,9 +142,10 @@ cd rigor && git pull && agy plugin install .
 
 | Command | Mode | Description |
 |---|---|---|
-| `/rigor <task>` | Full Phase 0–5 loop | Announce 3-tier models -> plan & routing -> Gate 1 audit -> native swarm parallel/tiered implementation & verify -> Gate 2 audit -> report. |
+| `/rigor <task>` | Adaptive Phase 0–5 | Announce 3-tier models -> plan & checklist -> Gate 1 (auto-triggered for arch/high-risk/multi-slice, skipped on focused clear tasks) -> implement & verify -> mandatory cold-start Gate 2 (warm R2) -> report. |
+| `/rigor full <task>` | Full two-gate loop | Force both Gate 1 plan audit and Gate 2 diff audit regardless of task size. |
 | `/rigor plan [target]` | Gate 1 only | Run only the independent pre-implementation plan audit. |
-| `/rigor diff [range]` | Gate 2 only | Run only the independent post-implementation diff audit. |
+| `/rigor diff [range]` | Gate 2 only | Run only the independent post-implementation diff audit (single cold-start gate). |
 | `/audit [target]` | Standalone (auto) | Auto-detects plan vs. diff from workspace state and runs a single cold-start read-only audit. |
 | `/audit plan [target]` | Standalone plan | Independent read-only audit of a plan, RFC, or architecture design. |
 | `/audit diff [range]` | Standalone diff | Independent read-only audit of uncommitted changes or a git range (`merge-base..HEAD`). |
@@ -180,7 +182,8 @@ Rigor keeps flagship latency and quota focused on genuine reasoning instead of r
 
 - **Factual context index**: Coordinators pre-package a strictly neutral starting map (changed files, `git diff --stat`, key symbols/callers, raw verification output) with zero self-justifications—cutting cold-start flagship search turns while requiring disk-first verification.
 - **Fast pre-flight before Gate 2**: Coordinators run a quick deterministic check on the merged working copy (`git status --short`, Acceptance Checklist sanity check, leftover `TODO`/temp files, sequential verification pass) so cheap mistakes do not burn a flagship re-audit round.
-- **Delta-focused re-audits (`r2`)**: Follow-up re-audits target R1's `P0`/`P1` closure, fix scope since R1 (commit range when committed, or exact modified files/hunks + unified diff when uncommitted—never forcing extra git commits), regression blast radius, and Acceptance Checklist integrity without re-exploring untouched files from scratch.
+- **Risk-adaptive Gate 1 (single-gate fast path)**: Focused, single-slice changes with a clear direction lock their Acceptance Checklist in Phase 1 and skip straight to implementation + mandatory cold-start Gate 2—cutting total turnaround in half while preserving independent verification. Architectural, contract, or multi-slice parallel changes still enforce Gate 1 (and `/rigor full` always runs both gates).
+- **Cold-start R1, warm R2 delta re-audits**: R1 always starts cold (zero history bias) to catch author blind spots on disk, then stays `waiting` at zero idle cost. If R1 finds `P0`/`P1` defects, R2 reuses the **same already-isolated R1 auditor** to verify closure directly against the modified files on disk and `git diff`—avoiding a costly second cold-start full codebase re-read (without forcing extra git commits when uncommitted).
 - **Optional sharded diff audits**: For very large multi-domain diffs (e.g., 15+ files across cleanly separable subsystems), Gate 2 can fan out to 2–3 parallel cold-start read-only auditors by domain slice (every checklist item and cross-domain boundary assigned; strict logical-AND verdict) to cut wall-clock wait time and prevent long-context attention decay.
 - **Run-scoped three-tier roster & call batching**: Phase 0 resolves Current / Flagship / Lightweight models once per `/rigor` run (batched with `swarm` `status`) and reuses them across all phases unless quota/escalation switches a worker.
 - **Native swarm parallelization & Lightweight routing**: Multi-slice work fans out via native `swarm` `tasks`/domain workers (`workspace: "share"`), routing mechanical or fully specified slices to fast/flash high-effort models while keeping single small slices directly in the coordinator to avoid worker startup overhead.

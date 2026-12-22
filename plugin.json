@@ -1,8 +1,8 @@
 {
   "name": "rigor",
   "displayName": "Rigor",
-  "version": "0.3.4",
-  "description": "Model-agnostic two-gate engineering workflow (/rigor) with three-tier model routing & native swarm parallelization, plus standalone strongest-model audits (/audit) for Antigravity.",
+  "version": "0.4.0",
+  "description": "Model-agnostic engineering workflow (/rigor) with three-tier model routing, risk-adaptive Gate 1, native swarm parallelization, and cold-start R1 / warm R2 strongest-model audits (/audit) for Antigravity.",
   "logo": "assets/logo.svg",
   "author": {
     "name": "LAwLi3tCoding",

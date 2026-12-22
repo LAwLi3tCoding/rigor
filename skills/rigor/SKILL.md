@@ -1,14 +1,11 @@
 ---
 name: rigor
 description: >-
-  Run a model-agnostic two-gate engineering delivery workflow with upfront three-tier model
-  selection (Current / Flagship / Lightweight) and native swarm parallel execution: coordinator
-  resolves and announces the model roster, drafts the plan, acceptance checklist, and parallel
-  routing table, a cold-start read-only Flagship auditor audits the plan before edits, the
-  coordinator executes (using native swarm parallel workers and Lightweight fast/flash high-effort
-  models for mechanical or detailed-spec slices) with serialized post-merge verification, and a
-  fresh cold-start Flagship auditor verifies requirement completeness, anti-laziness, and final
-  diff quality. Use when the user invokes /rigor or requests a two-gate audited delivery loop.
+  Run a model-agnostic engineering delivery workflow with upfront three-tier model selection
+  (Current / Flagship / Lightweight), risk-adaptive Gate 1 plan audit, native swarm parallel
+  execution, and mandatory cold-start Flagship Gate 2 diff & completeness audit (reusing the warm
+  R1 auditor for fast delta re-audits instead of re-reading from scratch). Use when the user
+  invokes /rigor or requests an audited engineering delivery loop.
 ---
 
 # Rigor: Two-Gate Engineering Delivery Workflow
@@ -29,7 +26,8 @@ workers.
 Inspect the user's request right after `/rigor`:
 - **`/rigor plan ...`** or request is solely to audit a plan before coding -> run **Phase 0** (mark Lightweight `N/A`) + **Gate 1 (Plan Audit)** (including auditor cleanup), then return control to the coordinator.
 - **`/rigor diff ...`** or request is solely to audit existing changes -> run **Phase 0** (mark Lightweight `N/A`) + **Gate 2 (Diff Audit)** + **Phase 5 cleanup & report**, then return control to the coordinator.
-- **Otherwise** (default) -> run the full **Phase 0 -> Phase 5 workflow** below.
+- **`/rigor full ...`** -> run the full workflow with **both** Gate 1 and Gate 2 mandatory regardless of task size.
+- **Otherwise** (default `/rigor <task>`) -> run **Phase 0 -> Phase 5** with **risk-adaptive Gate 1** (run Gate 1 for architectural, high-risk, or multi-slice parallel work; fast-path focused clear-direction changes straight to Phase 3 + mandatory cold-start Gate 2).
 
 Optional user overrides:
 - `model=<id>` or `auditor=<id>`: override the **Flagship** auditor model.
@@ -84,11 +82,14 @@ Using the `swarm` `action: "status"` result from Phase 0:
    - **Execution & Model Routing Plan** (for multi-slice work): table listing `Slice | Owned Files (disjoint) | Stage (Serial Contract / Parallel Fan-out) | Model Tier (Current / Lightweight) | Reason`. For a single small slice or tightly coupled edit, explicitly note `Single slice — direct coordinator execution (no worker)`.
    - Verification plan (exact commands/tests to run)
 4. If a requirement or product trade-off can only be decided by the user, clarify it before locking the plan.
+5. **Gate 1 Routing Decision** (for default `/rigor <task>`):
+   - **Run Gate 1 (Phase 2)** if **any** of the following holds: (a) architectural/multi-module design change or public API, schema, persistence, protocol, security/auth, or concurrency contract change; (b) multi-slice parallel swarm execution (Gate 1 locks shared contracts, disjoint file ownership, and Lightweight routing before fan-out); (c) ambiguous or wide-blast-radius refactor across many callers; or (d) user invoked `/rigor full` or asked for a pre-code plan audit.
+   - **Skip Gate 1 (Single-Gate Fast Path -> Phase 3 + mandatory cold-start Gate 2)** when the change is focused, single-slice, and directionally clear with bounded local impact. Lock the numbered Acceptance Checklist in Phase 1, state in one line that Gate 1 is skipped for this focused change, and enforce the full cold-start Gate 2 diff & completeness audit after implementation.
 
-### Phase 2: Gate 1 — Independent Plan Audit (Cold-Start Read-Only Flagship)
-1. Spawn a read-only auditor worker (`plan-auditor-r1`) via `swarm` `add` using the **Flagship Model** from Phase 0:
+### Phase 2: Gate 1 — Independent Plan Audit (Conditional, Cold-Start R1 / Warm R2)
+1. Spawn a cold-start read-only auditor worker (`plan-auditor`) via `swarm` `add` using the **Flagship Model** from Phase 0:
    - `workspace`: `"inherit"` (read-only view of the workspace; no clone overhead)
-   - **Omit `fork`** (cold start—never pass coordinator reasoning history, to avoid anchor bias)
+   - **Omit `fork`** (cold start on R1—never pass coordinator reasoning history, to avoid anchor bias)
 2. Write a strictly **neutral, factual `brief`** (no coordinator self-justifications, persuasion, or leading conclusions) containing:
    - Verbatim user requirements and constraints
    - The proposed plan, numbered Acceptance Checklist, and Execution & Model Routing Plan
@@ -96,11 +97,11 @@ Using the `swarm` `action: "status"` result from Phase 0:
    - Audit scope reminder: verify both technical correctness AND whether parallel file boundaries have hidden coupling or any `Lightweight`-routed slice has hidden complexity that should stay on `Current`
    - Strict read-only rule: inspect files and git state freely, but **do not** edit files or mutate repo state
    - The **Findings-First Audit Bar** (below)
-3. Triage every finding against actual code and requirements:
+3. Triage every finding against actual code and requirements (keep `plan-auditor` alive in `waiting` state while triaging—it costs nothing while idle):
    - Accept confirmed `P0`/`P1` findings and revise the plan, Acceptance Checklist, and routing table (including upgrading any risky `Lightweight` slice back to `Current`).
    - **No silent `P0`/`P1` dismissal**: if you dispute a `P0`/`P1` as a false positive or out-of-scope, verify it with hard code/requirement evidence and record both the auditor's original finding and your evidence for the final report; if a genuine trade-off remains, escalate to the user instead of overriding.
-   - If the plan changed substantially, run at most one follow-up audit round (`plan-auditor-r2`).
-4. Once Gate 1 clears, `kill` the finished plan auditor worker(s).
+   - **Warm R2 reuse**: if the plan changed substantially, run at most one follow-up round by **reusing the same waiting `plan-auditor`** (message it with the revised plan, R1's `P0`/`P1` checklist, and exact deltas, instructing it to verify any newly referenced files on disk)—do **not** cold-start a brand-new auditor from scratch (R1 is already isolated from coordinator bias and already knows the codebase). Only spawn a fresh auditor if `plan-auditor` was killed/unavailable; if it hits quota, switch its model via `swarm` `action: "model"` to preserve its warm context.
+4. Once Gate 1 clears (or escalates), `kill` `plan-auditor`.
 
 ### Phase 3: Native Swarm Parallel Implementation, Verification, and Pre-Flight
 1. Execute the approved plan with minimal, clean changes:
@@ -124,18 +125,18 @@ Using the `swarm` `action: "status"` result from Phase 0:
    - Check `git status --short` and `git diff --stat` for stray temporary files, debug leftovers, or unintended edits.
    - Quickly cross-check every item on the Acceptance Checklist and scan new changes for leftover `TODO`/`FIXME`, stubs, or unrun verification commands. Fix obvious gaps immediately before launching Gate 2.
 
-### Phase 4: Gate 2 — Independent Diff Audit (Fresh Cold-Start Read-Only Flagship)
-1. Spawn a **new** cold-start read-only auditor (`diff-auditor-r1`) on the **Flagship Model** from Phase 0 (`workspace: "inherit"`, no `fork`).
+### Phase 4: Gate 2 — Independent Diff Audit (Mandatory, Cold-Start R1 / Warm R2)
+1. Spawn a **fresh cold-start** read-only auditor (`diff-auditor`) on the **Flagship Model** from Phase 0 (`workspace: "inherit"`, no `fork`). Keep it alive in `waiting` state until Gate 2 passes or escalates.
    - **Large multi-domain diffs (optional sharding)**: keep a single auditor for small/medium diffs to conserve quota. When a unified diff spans many files across cleanly separable domains (e.g., 15+ files across distinct subsystems), you may spawn 2–3 parallel cold-start read-only auditors sliced by domain (or via `tasks`) to reduce wall-clock latency and long-context decay. Every Acceptance Checklist item and cross-domain contract boundary must be explicitly assigned to at least one shard, and overall Gate 2 verdict is strict logical AND (if any shard returns `BLOCK`, Gate 2 is `BLOCK`).
 2. Write a strictly **neutral, factual `brief`** (no coordinator self-justifications, leading narratives, or worker summaries) containing:
-   - Verbatim user requirements and the Gate 1-approved **numbered Acceptance Checklist** (in standalone `/rigor diff` mode with no prior Gate 1 checklist, pass the user's stated requirements/spec if available)
+   - Verbatim user requirements and the locked **numbered Acceptance Checklist** (in standalone `/rigor diff` mode with no prior Phase 1 checklist, pass the user's stated requirements/spec if available)
    - **Factual Context Index**: exact unified diff scope (staged, unstaged, relevant untracked files, and `merge-base..HEAD` when on a feature branch), `git diff --stat`, changed file list, and key caller paths—instructing the auditor to inspect real files and `git diff` directly on disk and never trust verbal claims
    - **Raw verification evidence**: exact commands executed on the unified working copy, exit codes, and key raw output (never paraphrased "all tests passed" summaries)
    - Strict read-only rule and the **Findings-First Audit Bar** below
 3. Triage findings objectively:
    - Fix confirmed `P0`/`P1` issues cleanly on the unified working copy (directly in the coordinator on the Current Model; only spawn fresh execution worker(s) from the latest unified state if fixes require large multi-slice rework—never route fixes back into stale pre-merge `share` worktrees) and re-run affected verification sequentially.
    - **No silent `P0`/`P1` dismissal**: never quietly drop a `P0`/`P1`. Either verify it false with hard repo/runtime evidence and disclose both the auditor's original finding and your rebuttal evidence in the Phase 5 report, or escalate unresolved trade-offs to the user.
-   - **Delta-focused re-audit (`diff-auditor-r2`)**: if material code changed to address `P0`/`P1` findings, spawn a fresh cold-start re-audit (`diff-auditor-r2`) with: (a) R1's `P0`/`P1` checklist, (b) the fix scope since R1 (exact fix commit range if committed, or the exact list of files/hunks modified since R1 plus the unified diff scope when uncommitted—do not create extra git commits just for R2) + raw re-verification output, and (c) the original Acceptance Checklist. Instruct R2 to verify closure of every R1 finding, inspect regression blast radius of the fixes, and confirm zero regressions on the Acceptance Checklist without re-exploring untouched areas from scratch.
+   - **Warm delta re-audit (reuse `diff-auditor` for R2)**: if material code changed to address `P0`/`P1` findings, **reuse the same waiting `diff-auditor`** (or only the blocking shard auditor(s), plus any boundary shard if cross-domain contracts changed) instead of cold-starting a new auditor from scratch. Message it with: (a) R1's `P0`/`P1` checklist, (b) the fix scope since R1 (exact fix commit range if committed, or exact list of files/hunks modified since R1 plus unified diff scope when uncommitted—do not create extra git commits just for R2) + raw re-verification output, and (c) explicit instruction to **re-read the modified files and `git diff` directly on disk** (never trust claims that fixes worked) to verify R1 closure, regression blast radius, and zero regressions on the Acceptance Checklist. Only spawn a fresh auditor if the existing one was killed/unavailable; if it hits quota, switch its model via `swarm` `action: "model"` to retain its warm context.
    - **Iteration cap**: stop automated fix/re-audit cycles after **2 rounds** (3 max if round 2 has only minor verification residuals). If blocking findings remain, stop and escalate the concrete trade-off to the user.
 4. Once Gate 2 clears (or escalates), `kill` all finished diff auditor worker(s) (or batch with Phase 5 cleanup).
 

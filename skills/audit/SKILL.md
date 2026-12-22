@@ -64,10 +64,10 @@ Never hardcode or guess a specific model version or codename:
    - Include **raw verification evidence** (exact commands, exit codes, and key raw output—never paraphrased summaries).
    - Do **not** include coordinator self-justifications, persuasion, or leading conclusions. Explicitly instruct the auditor to treat the index only as a starting map, verify directly against files on disk, and inspect beyond it for missed callers.
 3. **Spawn cold-start read-only auditor**: call `swarm` `add` with:
-   - `name`: e.g., `plan-auditor` or `diff-auditor` (append `-r2` if re-auditing)
+   - `name`: e.g., `plan-auditor` or `diff-auditor` (keep alive in `waiting` state if fixing was requested so R2 can reuse it warm)
    - `model`: resolved strongest model + highest effort
    - `workspace`: `"inherit"` (read-only access to the live workspace)
-   - **Omit `fork`** so the auditor starts with a clean conversation free of confirmation bias
+   - **Omit `fork`** so the R1 auditor starts with a clean conversation free of confirmation bias
    - `brief`: target scope, read-only constraint (no edits, no commits, no state mutation), and the **Audit Bar** below
    - **Large multi-domain diffs (optional sharding)**: for small/medium diffs use a single auditor to save quota. For very large diffs across cleanly separable domains (e.g., 15+ files across distinct subsystems), you may spawn 2–3 parallel cold-start read-only auditors by domain slice to reduce latency and long-context decay. Assign every requirement item and cross-domain boundary to at least one shard; overall verdict is `BLOCK` if any shard blocks.
 4. **Triage and present results**:
@@ -80,10 +80,11 @@ Never hardcode or guess a specific model version or codename:
      - Acceptance / Requirement Completeness summary (when requirements were audited)
      - Confirmed findings ordered by severity (`P0` -> `P1` -> `P2`)
      - Any auditor items dismissed as false positives or out-of-scope (original finding + brief hard evidence)
-5. **Cleanup**: `kill` the temporary read-only auditor worker(s) once the report is delivered (or after the final re-audit if fixing was requested).
-6. **Optional fix-and-reaudit loop** (only when user explicitly requested fixing):
-   - Fix confirmed `P0`/`P1` findings cleanly, re-run verification sequentially on the unified working copy, and launch a **delta-focused** fresh re-audit (`-r2`) carrying R1's `P0`/`P1` list, the fix scope since R1 (exact fix commit range if committed, or exact modified files/hunks since R1 plus unified diff scope when uncommitted—without creating extra commits just for R2) + raw re-verification output, and any original requirements/acceptance checklist to confirm closure and zero regressions.
+5. **Optional fix-and-reaudit loop** (only when user explicitly requested fixing):
+   - Keep the R1 auditor alive in `waiting` state (costs zero while idle) while fixing confirmed `P0`/`P1` findings cleanly and re-running verification sequentially on the unified working copy.
+   - **Warm delta re-audit (reuse the same R1 auditor for R2)**: message the waiting R1 auditor (or only blocking shard auditor(s)) with R1's `P0`/`P1` list, the fix scope since R1 (exact fix commit range if committed, or exact modified files/hunks since R1 plus unified diff scope when uncommitted—without creating extra commits just for R2), and raw re-verification output, explicitly instructing it to **re-read modified files and `git diff` directly on disk** to confirm closure and zero regressions. Only spawn a fresh auditor if the R1 worker was killed/unavailable; switch via `swarm` `action: "model"` if quota interrupts it.
    - Cap automated fix/re-audit loops at **2 rounds** (3 max for minor verification residuals); escalate unresolved trade-offs to the user.
+6. **Cleanup**: `kill` the temporary read-only auditor worker(s) once the report is delivered (or after the final re-audit/escalation if fixing was requested).
 
 ## Audit Bar (Include in Auditor Brief)
 
