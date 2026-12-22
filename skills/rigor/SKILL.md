@@ -39,19 +39,24 @@ Optional user overrides:
 
 Never hardcode or guess a specific model version or codename. At the start of every `/rigor` run:
 1. Call `swarm` `action: "models", all: true` in parallel with `swarm` `action: "status"` to inspect live models, remaining quotas, and existing swarm state.
-2. Resolve the three model roles dynamically (always using exact model names returned by `swarm` `models`):
+2. Resolve the three model roles dynamically (always using exact model names returned by `swarm` `models`; **never** infer capability tier from alphabetical order or from whether a model exposes `xhigh`):
+   - **Tier Classification Signals (non-exhaustive heuristics applied to live `swarm` `models`)**:
+     - **Flagship tier**: `carbon`, `astra`, `fable`
+     - **Mainline / Workhorse tier**: `neon`, `opus`, `sol`
+     - **Flash / Lightweight tier**: `helium`, `flash`, `haiku`, `terra`, `luna` (excluding `*lite*`, `*nano*`)
+     - If an unfamiliar codename appears that does not match these signals, do **not** guess from alphabetical order or `xhigh` suffix—verify via live model docs or ask the user in one short line.
    - **Current Model** (coordinator, planning, shared contracts, core/complex edits, and single-slice tasks): the active session's current model (never mutated; execution workers inherit it when `model` is omitted).
    - **Flagship Model** (Gate 1 & Gate 2 cold-start read-only audits):
      1. **Exclude composite orchestrators**: ignore wrapper/orchestrator presets (e.g., `*orchestrator*`); must be a single direct model.
-     2. **Capability tier before effort label**: pick the **heaviest, highest-capability deep-reasoning flagship tier** over balanced, fast, lightweight, mini, or flash tiers—even if a lighter tier offers a higher effort label.
-     3. **Tie-breaker across and within flagship families**: prefer the **Gemini family** flagship first when top-tier deep-reasoning flagships from multiple families have quota; otherwise fall back to the strongest available flagship from another family. Within the chosen family, pick the primary flagship listed first by `swarm` `models` (and among co-equal top-tier flagships, prefer higher maximum reasoning effort such as `xhigh` over `high`).
+     2. **Capability tier before effort label**: pick from the **Flagship tier** (`carbon`, `astra`, `fable`) over Mainline or Flash tiers—even if a lower tier exposes a higher effort label (e.g., `carbon-high` always outranks `neon-xhigh`). Only fall back to the strongest available **Mainline** model (`neon`, `opus`, `sol`) if no Flagship model has remaining quota.
+     3. **Family tie-breaker**: when multiple Flagship-tier models have remaining quota, prefer the **Gemini family** Flagship (`carbon`) first; otherwise fall back to the strongest available Flagship from another family (`astra`, `fable`). Among co-equal Flagships in the chosen family, prefer higher maximum reasoning effort (`xhigh` > `high`).
      4. **Highest effort on the chosen flagship**: select its highest available reasoning effort tier (`xhigh` > `high` > `medium` > `low`).
    - **Lightweight Model** (mechanical or detailed-spec slices during parallel Phase 3; mark `N/A (audit-only run)` for `/rigor plan` or `/rigor diff`):
-     1. **Strictly lighter than Current**: Lightweight must be strictly lighter/faster than the Current Model—if the active session is already on a fast/flash tier or lighter, set Lightweight to `same as current model` immediately.
+     1. **Strictly lighter than Current**: Lightweight must be strictly lighter/faster than the Current Model—if the active session is already on a Flash/Lightweight tier or lighter, set Lightweight to `same as current model` immediately.
      2. **Exclude composite orchestrators and ultra-minimal text tiers**: ignore `*orchestrator*` as well as ultra-light/minimal tiers (`*lite*`, `*nano*`) that lack reliable multi-file editing accuracy.
-     3. **Prefer dedicated fast / flash coding tier at high effort (`>= high`)**: pick a dedicated fast/flash-tier coding model (strictly lighter than Current) at its **highest available reasoning effort** (`xhigh` > `high`; never select `medium` or `low`).
-     4. **Family tie-breaker**: when multiple dedicated fast/flash coding tiers have remaining quota at `high` or `xhigh`, prefer the **Gemini family** fast/flash tier first; otherwise pick the strongest available fast/flash coding tier at `high`/`xhigh` from another family.
-     5. **Safe fallback**: if no dedicated fast/flash coding tier has remaining quota at `high` or `xhigh`, set Lightweight to `same as current model` without downgrading to `medium`/`low`.
+     3. **Prefer Flash / Lightweight tier at high effort (`>= high`)**: match live models in the **Flash / Lightweight tier** (`helium`, `flash`, `haiku`, `terra`, `luna`) that have remaining quota at **`xhigh` or `high`** (`xhigh` > `high`; never select `medium` or `low`).
+     4. **Family tie-breaker**: when multiple Flash/Lightweight models have remaining quota at `high` or `xhigh`, prefer the **Gemini family** Flash/Lightweight tier (`helium`, `flash`) first; otherwise pick the strongest available Flash/Lightweight tier at `high`/`xhigh` from another family (`haiku`, `terra`, `luna`).
+     5. **Safe fallback**: if no Flash/Lightweight tier model has remaining quota at `high` or `xhigh`, set Lightweight to `same as current model` without downgrading to `medium`/`low`.
 3. **Announce the resolved roster in chat before entering Phase 1**:
    - Current Model (Coordinator / Core Implementation): `<current-model>` (use the exact ID returned by `swarm` when exposed; otherwise state `active session model`—never guess a codename)
    - Flagship Model (Gate 1 & Gate 2 Independent Audit): `<flagship-model>`

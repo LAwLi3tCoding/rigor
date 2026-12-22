@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/LAwLi3tCoding/rigor/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/platform-Antigravity-0EA5E9.svg" alt="Antigravity Plugin" />
-  <img src="https://img.shields.io/badge/version-0.3.2-06B6D4.svg" alt="Version 0.3.2" />
+  <img src="https://img.shields.io/badge/version-0.3.3-06B6D4.svg" alt="Version 0.3.3" />
   <img src="https://img.shields.io/badge/model%20lock--in-none-22C55E.svg" alt="Zero Model Lock-in" />
 </p>
 
@@ -90,13 +90,13 @@ Rigor is built directly on Antigravity's native `swarm` coordination model:
 
 ## Model Strategy & Three-Tier Routing
 
-Rigor contains **zero hardcoded model versions or codenames** in its skills. At the start of every `/rigor` run (**Phase 0**), Rigor queries `swarm` (`action: "models", all: true`) in parallel with `swarm` `status`, dynamically resolves three roles, and announces the exact model roster in chat before planning begins:
+Rigor never hardcodes specific model versions. Because `swarm` `models` returns alphabetically sorted model IDs without capability tags, Rigor combines **live quota discovery** with **non-exhaustive tier classification signals** (never guessing capability from alphabetical order or `xhigh` labels) and announces the exact three-tier roster in chat during **Phase 0**:
 
-| Role | Responsibility | Selection Rule |
+| Role | Responsibility | Tier Signals & Selection Rule |
 |---|---|---|
-| **Current Model** | Coordinator, planning, shared contracts, core/complex implementation, single-slice edits | Your active session model (never mutated; complex workers inherit it when `model` is omitted) |
-| **Flagship Model** | Gate 1 Plan/Routing Audit & Gate 2 Diff/Completeness Audit | Heaviest deep-reasoning flagship tier (excluding `*orchestrator*`) -> Gemini-family tie-breaker -> highest available effort (`xhigh` > `high` > `medium` > `low`) |
-| **Lightweight Model** | Mechanical/templated edits and Gate-1-approved detailed-spec parallel slices (`N/A` in audit-only modes) | Strictly lighter than Current: dedicated fast/flash coding tier (excluding `*orchestrator*`, `*lite*`, `*nano*`) at **at least `high` effort** (`xhigh` > `high`, never `medium`/`low`) -> Gemini-family tie-breaker -> safe fallback to Current model |
+| **Current Model** | Coordinator, planning, shared contracts, core/complex implementation, single-slice edits | Your active session model (typically Mainline tier: `neon`, `opus`, `sol`; never mutated; complex workers inherit it when `model` is omitted) |
+| **Flagship Model** | Gate 1 Plan/Routing Audit & Gate 2 Diff/Completeness Audit | Flagship tier (`carbon`, `astra`, `fable`, excluding `*orchestrator*`) -> Gemini-family tie-breaker (`carbon` first) -> highest available effort (`xhigh` > `high` > `medium` > `low`); falls back to Mainline only if no Flagship has quota |
+| **Lightweight Model** | Mechanical/templated edits and Gate-1-approved detailed-spec parallel slices (`N/A` in audit-only modes) | Strictly lighter than Current: Flash/Lightweight tier (`helium`, `flash`, `haiku`, `terra`, `luna`, excluding `*orchestrator*`, `*lite*`, `*nano*`) at **at least `high` effort** (`xhigh` > `high`, never `medium`/`low`) -> Gemini-family tie-breaker (`helium`/`flash` first) -> safe fallback to Current model |
 
 > **Example in a typical Antigravity environment:** With *Gemini 4 Neon (High)* as your active coordinator, Phase 0 resolves and displays:
 > - **Current**: *Gemini 4 Neon (High)*

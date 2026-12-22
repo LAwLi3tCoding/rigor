@@ -37,11 +37,16 @@ files if the user explicitly asks to fix findings (e.g., `/audit diff and fix`).
 Never hardcode or guess a specific model version or codename:
 1. If the user explicitly passed a model override (e.g., `model=<id>`), use it.
 2. Otherwise call `swarm` `action: "models", all: true` (in parallel with `swarm` `action: "status"` to save a turn) to inspect live available models and remaining quotas.
-3. Select the auditor model in this exact priority order:
+3. Select the auditor model in this exact priority order (**never** infer capability tier from alphabetical order or from whether a model exposes `xhigh`):
+   - **Tier Classification Signals (non-exhaustive heuristics applied to live `swarm` `models`)**:
+     - **Flagship tier**: `carbon`, `astra`, `fable`
+     - **Mainline / Workhorse tier**: `neon`, `opus`, `sol`
+     - **Flash / Lightweight tier**: `helium`, `flash`, `haiku`, `terra`, `luna`
+     - If an unfamiliar codename appears, do **not** guess from alphabetical order or `xhigh` suffix—verify via live model docs or ask the user in one short line.
    - **Exclude composite orchestrators**: ignore wrapper/orchestrator presets (e.g., `*orchestrator*`); the auditor must be a single direct model.
-   - **Capability tier before effort label**: pick the **heaviest, highest-capability deep-reasoning flagship tier** over balanced, fast, lightweight, mini, or flash tiers—even if a lighter tier offers a higher effort label.
-   - **Tie-breaker across and within flagship families**: when top-tier flagship deep-reasoning models from multiple families are available with remaining quota, prefer the **Gemini family** flagship first; otherwise fall back to the strongest available flagship deep-reasoning model from another family. If the chosen family offers multiple top-tier deep-reasoning flagships with remaining quota, pick the primary flagship listed first by `swarm` `models` (and among co-equal top-tier flagships, prefer the one offering a higher maximum reasoning effort tier such as `xhigh` over `high`).
-   - **Highest effort on the chosen flagship**: within that chosen flagship model, select its highest available reasoning/thinking effort tier (e.g., `xhigh` > `high` > `medium` > `low`).
+   - **Capability tier before effort label**: pick from the **Flagship tier** (`carbon`, `astra`, `fable`) over Mainline or Flash tiers—even if a lower tier offers a higher effort label (e.g., `carbon-high` always outranks `neon-xhigh`). Only fall back to the strongest available **Mainline** model (`neon`, `opus`, `sol`) if no Flagship model has remaining quota.
+   - **Family tie-breaker**: when multiple Flagship-tier models are available with remaining quota, prefer the **Gemini family** Flagship (`carbon`) first; otherwise fall back to the strongest available Flagship from another family (`astra`, `fable`). Among co-equal Flagships in the chosen family, prefer higher maximum reasoning effort (`xhigh` > `high`).
+   - **Highest effort on the chosen flagship**: within that chosen Flagship model, select its highest available reasoning/thinking effort tier (`xhigh` > `high` > `medium` > `low`).
    - Always pass the exact model name returned by `swarm` `models`.
 4. Tell the user the exact selected auditor model when starting the audit.
 5. **Reuse within the same run**: if a follow-up re-audit (`-r2`) runs in the same invocation, reuse the resolved model without redundant `swarm` `models` calls unless quota or capacity interrupts it.
