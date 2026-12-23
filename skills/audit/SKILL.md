@@ -61,7 +61,7 @@ Never hardcode or guess a specific model version or codename:
    - If no active swarm exists, optionally set a short title (`action: "title"`).
 2. **Prepare an unbiased, factual brief**:
    - Include verbatim user requirements / acceptance criteria (when present), exact plan text or git diff range, and a compact **Factual Context Index** (changed/target file paths, `git diff --stat`, key symbols/callers already known) to cut flagship search turns.
-   - Include **raw verification evidence** (exact commands, exit codes, and key raw output—never paraphrased summaries).
+   - Include **raw verification evidence** (exact commands, exit codes, and bounded raw output—summary lines + failing snippets; redirect huge verbose logs to a temporary file rather than flooding context, and never use paraphrased summaries).
    - Do **not** include coordinator self-justifications, persuasion, or leading conclusions. Explicitly instruct the auditor to treat the index only as a starting map, verify directly against files on disk, and inspect beyond it for missed callers.
 3. **Spawn cold-start read-only auditor**: call `swarm` `add` with:
    - `name`: e.g., `plan-auditor` or `diff-auditor` (keep alive in `waiting` state if fixing was requested so R2 can reuse it warm)
@@ -69,7 +69,7 @@ Never hardcode or guess a specific model version or codename:
    - `workspace`: `"inherit"` (read-only access to the live workspace)
    - **Omit `fork`** so the R1 auditor starts with a clean conversation free of confirmation bias
    - `brief`: target scope, read-only constraint (no edits, no commits, no state mutation), and the **Audit Bar** below
-   - **Large multi-domain diffs (optional sharding)**: for small/medium diffs use a single auditor to save quota. For very large diffs across cleanly separable domains (e.g., 15+ files across distinct subsystems), you may spawn 2–3 parallel cold-start read-only auditors by domain slice to reduce latency and long-context decay. Assign every requirement item and cross-domain boundary to at least one shard; overall verdict is `BLOCK` if any shard blocks.
+   - **Large multi-domain diffs (optional sharding)**: for small/medium diffs use a single auditor to save quota. For very large diffs across cleanly separable domains (e.g., 15+ files across distinct subsystems), you may spawn 2–3 parallel cold-start read-only auditors by domain slice (preferring `tasks` with shared rules, Audit Bar, and requirements fixed at the **front** of `brief` and per-shard files at the **tail** to maximize shared-prefix cache hits) to reduce latency and long-context decay. Assign every requirement item and cross-domain boundary to at least one shard; overall verdict is `BLOCK` if any shard blocks.
 4. **Triage and present results**:
    - Wait for the auditor's report on the board.
    - Verify each reported finding against actual code, callers, and requirements so false positives are separated cleanly from real defects.
@@ -82,7 +82,7 @@ Never hardcode or guess a specific model version or codename:
      - Any auditor items dismissed as false positives or out-of-scope (original finding + brief hard evidence)
 5. **Optional fix-and-reaudit loop** (only when user explicitly requested fixing):
    - Keep the R1 auditor alive in `waiting` state (costs zero while idle) while fixing confirmed `P0`/`P1` findings cleanly and re-running verification sequentially on the unified working copy.
-   - **Warm delta re-audit (reuse the same R1 auditor for R2)**: message the waiting R1 auditor (or only blocking shard auditor(s)) with R1's `P0`/`P1` list, the fix scope since R1 (exact fix commit range if committed, or exact modified files/hunks since R1 plus unified diff scope when uncommitted—without creating extra commits just for R2), and raw re-verification output, explicitly instructing it to **re-read modified files and `git diff` directly on disk** to confirm closure and zero regressions. Only spawn a fresh auditor if the R1 worker was killed/unavailable; switch via `swarm` `action: "model"` if quota interrupts it.
+   - **Warm delta re-audit (reuse the same R1 auditor for R2, single batched wakeup)**: finish all confirmed R1 fixes and re-verification first, then wake the waiting R1 auditor once promptly (or only blocking shard auditor(s)) with R1's `P0`/`P1` list, the fix scope since R1 (exact fix commit range if committed, or exact modified files/hunks since R1 plus unified diff scope when uncommitted—without creating extra commits just for R2), and bounded raw re-verification output—without re-pasting unchanged background already in R1's warm cache. Explicitly instruct it to **re-read modified files and `git diff` directly on disk** to confirm closure and zero regressions. Only spawn a fresh auditor if the R1 worker was killed/unavailable; switch via `swarm` `action: "model"` if quota interrupts it.
    - Cap automated fix/re-audit loops at **2 rounds** (3 max for minor verification residuals); escalate unresolved trade-offs to the user.
 6. **Cleanup**: `kill` the temporary read-only auditor worker(s) once the report is delivered (or after the final re-audit/escalation if fixing was requested).
 
